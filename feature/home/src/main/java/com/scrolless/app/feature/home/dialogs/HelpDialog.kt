@@ -16,9 +16,8 @@
  */
 package com.scrolless.app.feature.home.dialogs
 
-import android.content.Intent
+import android.accessibilityservice.AccessibilityService
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +39,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -51,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.net.toUri
 import com.scrolless.app.designsystem.component.AutoResizingText
 import com.scrolless.app.designsystem.component.ScrollessCard
 import com.scrolless.app.designsystem.icon.ScrollessIcons
@@ -59,11 +61,17 @@ import com.scrolless.app.designsystem.theme.ScrollessTheme
 import com.scrolless.app.designsystem.theme.spacing
 import com.scrolless.app.designsystem.tooling.DevicePreviews
 import com.scrolless.app.feature.home.R
+import com.scrolless.app.feature.home.BackgroundRestrictionOem
 import com.scrolless.app.feature.home.openActivityAccessibilitySettings
+import com.scrolless.app.feature.home.openBatterySettings
+import com.scrolless.app.feature.home.openBackgroundSettings
 import timber.log.Timber
 
 @Composable
-fun HelpDialog(onDismiss: () -> Unit) {
+fun HelpDialog(
+    accessibilityServiceClass: Class<out AccessibilityService>?,
+    onDismiss: () -> Unit,
+) {
     LaunchedEffect(Unit) {
         Timber.d("HelpDialog: show")
     }
@@ -74,12 +82,20 @@ fun HelpDialog(onDismiss: () -> Unit) {
         },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        HelpDialogContent(onDismiss = onDismiss)
+        HelpDialogContent(
+            accessibilityServiceClass = accessibilityServiceClass,
+            onDismiss = onDismiss,
+        )
     }
 }
 
 @Composable
-private fun HelpDialogContent(onDismiss: () -> Unit) {
+private fun HelpDialogContent(
+    accessibilityServiceClass: Class<out AccessibilityService>?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+
     ScrollessCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -92,9 +108,8 @@ private fun HelpDialogContent(onDismiss: () -> Unit) {
                 .padding(MaterialTheme.spacing.extraLarge),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Header
             AutoResizingText(
-                text = stringResource(R.string.help_dialog_title),
+                text = "HabitRise Setup Guide",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -105,228 +120,145 @@ private fun HelpDialogContent(onDismiss: () -> Unit) {
 
             Spacer(modifier = Modifier.height(MaterialTheme.spacing.small))
 
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
+            Text(
+                text = "Configure these settings so HabitRise can block apps reliably in the background.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
 
             Spacer(modifier = Modifier.height(MaterialTheme.spacing.large))
 
-            // Step 1
             HelpStep(
                 stepNumber = "1",
-                title = stringResource(R.string.help_step1_title),
-                description = stringResource(R.string.help_step1_description),
+                title = "Enable Accessibility Service",
+                description = "Allow HabitRise to access Accessibility settings so it can perform app-blocking functions.",
+                buttonLabel = "Go to Accessibility Settings",
+                onButtonClick = {
+                    try {
+                        context.openActivityAccessibilitySettings()
+                    } catch (exception: Exception) {
+                        Timber.e(exception, "HelpDialog: failed to open accessibility settings")
+                    }
+                },
             )
 
             Spacer(modifier = Modifier.height(MaterialTheme.spacing.medium))
 
-            // Step 2
             HelpStep(
                 stepNumber = "2",
-                title = stringResource(R.string.help_step2_title),
-                description = stringResource(R.string.help_step2_description),
+                title = "Disable Battery Restrictions",
+                description = "Set HabitRise battery usage to Unrestricted so the system does not stop its background activity.",
+                buttonLabel = "Open Battery Settings",
+                onButtonClick = { context.openBatterySettings() },
             )
 
             Spacer(modifier = Modifier.height(MaterialTheme.spacing.medium))
 
-            // Step 3
             HelpStep(
                 stepNumber = "3",
-                title = stringResource(R.string.help_step3_title),
-                description = stringResource(R.string.help_step3_description),
+                title = "Enable Autostart",
+                description = "Allow HabitRise to start automatically when needed. This option depends on your device manufacturer.",
+                buttonLabel = "Open Autostart Settings",
+                onButtonClick = {
+                    context.openBackgroundSettings(BackgroundRestrictionOem.current())
+                },
             )
-
-            Spacer(modifier = Modifier.height(MaterialTheme.spacing.medium))
-
-            // GitHub Card
-            GitHubCard()
 
             Spacer(modifier = Modifier.height(MaterialTheme.spacing.large))
 
-            // Action Buttons
-            val context = LocalContext.current
-
-            Button(
-                onClick = {
-                    try {
-                        Timber.i("HelpDialog: open accessibility settings")
-                        context.openActivityAccessibilitySettings()
-                        onDismiss()
-                    } catch (e: Exception) {
-                        Timber.e(e, "HelpDialog: failed to open accessibility settings")
-                    }
-                },
+            OutlinedButton(
+                onClick = onDismiss,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                ),
                 shape = MaterialTheme.shapes.large,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
+                Icon(
+                    painter = painterResource(id = ScrollessIcons.Close),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.width(MaterialTheme.spacing.small))
+                Text(
+                    text = stringResource(R.string.close),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun HelpStep(
+    stepNumber: String,
+    title: String,
+    description: String,
+    buttonLabel: String,
+    onButtonClick: () -> Unit,
+) {
+    ScrollessCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(MaterialTheme.spacing.medium)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painter = painterResource(id = ScrollessIcons.Settings),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(modifier = Modifier.width(MaterialTheme.spacing.small))
-                    AutoResizingText(
-                        text = stringResource(R.string.go_to_accessibility_settings),
-                        modifier = Modifier.weight(1f, fill = false),
+                    Text(
+                        text = stepNumber,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        minFontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(MaterialTheme.spacing.medium))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(MaterialTheme.spacing.extraSmall))
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(MaterialTheme.spacing.small))
 
-            OutlinedButton(
-                onClick = {
-                    Timber.d("HelpDialog: close clicked")
-                    onDismiss()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
+            Button(
+                onClick = onButtonClick,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
                 shape = MaterialTheme.shapes.large,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(id = ScrollessIcons.Close),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(MaterialTheme.spacing.small))
-                    AutoResizingText(
-                        text = stringResource(R.string.close),
-                        modifier = Modifier.weight(1f, fill = false),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        minFontSize = 10.sp,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun HelpStep(stepNumber: String, title: String, description: String) {
-    ScrollessCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(MaterialTheme.spacing.medium),
-            verticalAlignment = Alignment.Top,
-        ) {
-            // Step Number Circle
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = CircleShape,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
                 Text(
-                    text = stepNumber,
-                    style = MaterialTheme.typography.titleMedium,
+                    text = buttonLabel,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
-
-            Spacer(modifier = Modifier.width(MaterialTheme.spacing.medium))
-
-            // Step Content
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-
-                Spacer(modifier = Modifier.height(MaterialTheme.spacing.small))
-
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun GitHubCard() {
-    val context = LocalContext.current
-    val githubUrl = stringResource(R.string.github_url)
-
-    ScrollessCard(
-        onClick = {
-            try {
-                Timber.i("HelpDialog: open GitHub link")
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    data = githubUrl.toUri()
-                }
-                context.startActivity(intent)
-            } catch (e: Exception) {
-                Timber.e(e, "HelpDialog: failed to open GitHub link")
-            }
-        },
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(MaterialTheme.spacing.small),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_github),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Text(
-                text = stringResource(R.string.visit_github),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = MaterialTheme.spacing.small),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.width(MaterialTheme.spacing.extraLarge))
         }
     }
 }
@@ -335,6 +267,9 @@ private fun GitHubCard() {
 @Composable
 fun HelpDialogPreview() {
     ScrollessTheme {
-        HelpDialogContent(onDismiss = {})
+        HelpDialogContent(
+            accessibilityServiceClass = null,
+            onDismiss = {},
+        )
     }
 }

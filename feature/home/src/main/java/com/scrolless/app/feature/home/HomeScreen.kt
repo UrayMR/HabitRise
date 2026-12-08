@@ -191,7 +191,6 @@ fun HomeScreen(
                 }
             },
             onPauseToggle = { shouldPause ->
-
                 val shouldBypass = BuildConfig.DEBUG && debugBypassAccessibilityCheck
                 if (shouldBypass || context.isAccessibilityServiceEnabled(accessibilityServiceClass)) {
                     if (shouldPause) {
@@ -254,6 +253,7 @@ fun HomeScreen(
 
     if (showHelpDialog) {
         HelpDialog(
+            accessibilityServiceClass = null,
             onDismiss = {
                 Timber.d("HelpDialog dismissed")
                 showHelpDialog = false
@@ -422,7 +422,10 @@ fun PreviewHelpDialog() {
             onIntervalTimerEdit = {},
             onPauseToggle = { _ -> },
         )
-        HelpDialog { }
+        HelpDialog(
+            accessibilityServiceClass = null,
+            onDismiss = {},
+        )
     }
 }
 
