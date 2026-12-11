@@ -148,29 +148,6 @@ internal fun HomeContent(
         ) {
             val isWide = maxWidth >= 840.dp
             if (isWide) {
-                HomeWidePanes(
-                    uiState = uiState,
-                    analyticsSelectedIsToday = analytics.selectedDate == analytics.today,
-                    blockingState = blockingState,
-                    pagerState = pagerState,
-                    todayPage = todayPage,
-                    selectedPage = selectedPage,
-                    isBlockingActive = isBlockingActive,
-                    isPauseActive = isPauseActive,
-                    pauseRemainingMillis = pauseRemainingMillis,
-                    sessionChunksExpanded = sessionChunksExpanded,
-                    onToggleSessionChunks = { sessionChunksExpanded = !sessionChunksExpanded },
-                    onNavigateToSettings = onNavigateToSettings,
-                    onBlockOptionSelected = onBlockOptionSelected,
-                    onConfigureDailyLimit = onConfigureDailyLimit,
-                    onHelpClicked = onHelpClicked,
-                    onIntervalTimerClick = onIntervalTimerClick,
-                    onIntervalTimerEdit = onIntervalTimerEdit,
-                    onPauseToggle = onPauseToggle,
-                    onUsageAnalyticsDateSelected = onUsageAnalyticsDateSelected,
-                    onUsageAnalyticsTodaySelected = onUsageAnalyticsTodaySelected,
-                    onAveragePeriodSelected = onAveragePeriodSelected,
-                )
             } else {
                 Column(
                     modifier = Modifier
@@ -235,94 +212,6 @@ internal fun HomeContent(
                 forceLegacyOverlay = forceLegacyOverlay,
                 onForceLegacyOverlayChanged = onForceLegacyOverlayChanged,
                 modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeWidePanes(
-    uiState: HomeUiState,
-    analyticsSelectedIsToday: Boolean,
-    blockingState: HomeBlockingState,
-    pagerState: androidx.compose.foundation.pager.PagerState,
-    todayPage: Int,
-    selectedPage: Int,
-    isBlockingActive: Boolean,
-    isPauseActive: Boolean,
-    pauseRemainingMillis: Long,
-    sessionChunksExpanded: Boolean,
-    onToggleSessionChunks: () -> Unit,
-    onNavigateToSettings: () -> Unit,
-    onBlockOptionSelected: (BlockOption) -> Unit,
-    onConfigureDailyLimit: () -> Unit,
-    onHelpClicked: () -> Unit,
-    onIntervalTimerClick: () -> Unit,
-    onIntervalTimerEdit: () -> Unit,
-    onPauseToggle: (Boolean) -> Unit,
-    onUsageAnalyticsDateSelected: (LocalDate) -> Unit,
-    onUsageAnalyticsTodaySelected: () -> Unit,
-    onAveragePeriodSelected: (UsageAveragePeriod) -> Unit,
-) {
-    val analytics = uiState.usageAnalytics
-    Row(
-        modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraLarge),
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = MaterialTheme.spacing.huge)
-                .staggeredEntrance(index = 0),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            UsageOverviewHeader(
-                uiState = uiState,
-                analytics = analytics,
-                blockingState = blockingState,
-                pauseRemainingMillis = pauseRemainingMillis,
-                pagerState = pagerState,
-                todayPage = todayPage,
-                selectedPage = selectedPage,
-                onUsageAnalyticsDateSelected = onUsageAnalyticsDateSelected,
-                onUsageAnalyticsTodaySelected = onUsageAnalyticsTodaySelected,
-                onHelpClicked = onHelpClicked,
-                onNavigateToSettings = onNavigateToSettings,
-            )
-            if (analyticsSelectedIsToday) {
-                Spacer(modifier = Modifier.height(MaterialTheme.spacing.extraLarge))
-                WeekdayAverageSection(
-                    weekdayAverages = analytics.weekdayAverages,
-                    selectedPeriod = uiState.averagePeriod,
-                    referenceLimitMillis = uiState.weekdayReferenceMillis,
-                    onPeriodSelected = { onAveragePeriodSelected(it) },
-                )
-            }
-        }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = MaterialTheme.spacing.huge)
-                .staggeredEntrance(index = 1),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            HomeControlsAndAnalytics(
-                uiState = uiState,
-                analyticsSelectedIsToday = analyticsSelectedIsToday,
-                isBlockingActive = isBlockingActive,
-                isPauseActive = isPauseActive,
-                pauseRemainingMillis = pauseRemainingMillis,
-                sessionChunksExpanded = sessionChunksExpanded,
-                onToggleSessionChunks = onToggleSessionChunks,
-                onBlockOptionSelected = onBlockOptionSelected,
-                onConfigureDailyLimit = onConfigureDailyLimit,
-                onIntervalTimerClick = onIntervalTimerClick,
-                onIntervalTimerEdit = onIntervalTimerEdit,
-                onPauseToggle = onPauseToggle,
-                onAveragePeriodSelected = onAveragePeriodSelected,
-                showWeekdayAverages = false,
             )
         }
     }
