@@ -41,7 +41,7 @@ android {
         libs.versions.compileSdk
             .get()
             .toInt()
-    namespace = "com.scrolless.app.core.domain"
+    namespace = "com.habitrise.app.core.domain"
 
     defaultConfig {
         minSdk =

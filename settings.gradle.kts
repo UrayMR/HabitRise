@@ -43,7 +43,7 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Scrolless"
+rootProject.name = "HabitRise"
 include(
     ":app",
     ":core:data",

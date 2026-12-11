@@ -38,7 +38,7 @@ plugins {
 }
 
 android {
-    namespace = "com.scrolless.app.core.designsystem"
+    namespace = "com.habitrise.app.core.designsystem"
     compileSdk =
         libs.versions.compileSdk
             .get()

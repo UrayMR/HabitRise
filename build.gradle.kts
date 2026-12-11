@@ -53,7 +53,7 @@ subprojects {
             target("**/*.kt")
             targetExclude(
                 "${layout.buildDirectory}/**/*.kt",
-                "**/ui/ScrollessAppState.kt",
+                "**/ui/MainAppState.kt",
                 "**/ui/tooling/DevicePreviews.kt",
                 "**/GradientScrim.kt",
                 "**/designsystem/theme/Typography.kt",

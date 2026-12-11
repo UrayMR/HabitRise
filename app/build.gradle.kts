@@ -50,10 +50,10 @@ val keystoreProps =
 
 android {
     compileSdk = libs.versions.compileSdk.get().toInt()
-    namespace = "com.scrolless.app"
+    namespace = "com.habitrise.app"
 
     defaultConfig {
-        applicationId = "com.scrolless.app"
+        applicationId = "com.habitrise.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 25

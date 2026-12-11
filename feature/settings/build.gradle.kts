@@ -24,7 +24,7 @@ plugins {
 }
 
 android {
-    namespace = "com.scrolless.app.feature.settings"
+    namespace = "com.habitrise.app.feature.settings"
     compileSdk =
         libs.versions.compileSdk
             .get()

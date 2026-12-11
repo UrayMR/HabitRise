@@ -21,7 +21,7 @@ plugins {
 }
 
 android {
-    namespace = "com.scrolless.app.core.logging"
+    namespace = "com.habitrise.app.core.logging"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
