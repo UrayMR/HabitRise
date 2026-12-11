@@ -17,7 +17,7 @@
 package com.scrolless.app.core.data.repository
 
 import com.scrolless.app.core.blocking.time.TimeProvider
-import com.scrolless.app.core.model.BlockableApp
+import com.scrolless.app.core.model.BlockingTarget
 import com.scrolless.app.core.model.SessionSegment
 import com.scrolless.app.core.repository.SessionSegmentStore
 import com.scrolless.app.core.repository.SessionTracker
@@ -46,7 +46,7 @@ class SessionTrackerImpl @Inject constructor(
 
     override suspend fun getDailyUsage(): Long = sessionSegmentStore.getTodayTotalDurationSnapshot()
 
-    override suspend fun addToDailyUsage(sessionTime: Long, app: BlockableApp) {
+    override suspend fun addToDailyUsage(sessionTime: Long, target: BlockingTarget) {
         usageMutex.withLock {
             val currentSessionState = sessionState.get()
             val usageEnd = timeProvider.localDateTimeNow()
@@ -57,7 +57,7 @@ class SessionTrackerImpl @Inject constructor(
             if (usageStart.toLocalDate() != usageEnd.toLocalDate()) {
                 Timber.i(
                     "Day has changed since last session segment. Finishing yesterday session and creating a new one for today for app %s",
-                    app,
+                    target,
                 )
 
                 val midnight = usageEnd.toLocalDate().atStartOfDay()
@@ -73,7 +73,7 @@ class SessionTrackerImpl @Inject constructor(
                 // create session for yesterday
                 createSegment(
                     shouldCreateNewSession = currentSessionState.shouldStartNewSessionOnNextUsage,
-                    app = app,
+                    target = target,
                     sessionTime = sessionTimeYesterday,
                     currentSessionState = currentSessionState,
                     sessionStartDateTime = usageStart,
@@ -82,7 +82,7 @@ class SessionTrackerImpl @Inject constructor(
                 // create session for today
                 createSegment(
                     shouldCreateNewSession = true,
-                    app = app,
+                    target = target,
                     sessionTime = sessionTimeToday,
                     currentSessionState = sessionState.get(),
                     sessionStartDateTime = midnight,
@@ -92,7 +92,7 @@ class SessionTrackerImpl @Inject constructor(
 
             createSegment(
                 shouldCreateNewSession = currentSessionState.shouldStartNewSessionOnNextUsage,
-                app = app,
+                target = target,
                 sessionTime = sessionTime,
                 currentSessionState = currentSessionState,
                 sessionStartDateTime = usageStart,
@@ -102,18 +102,18 @@ class SessionTrackerImpl @Inject constructor(
 
     private suspend fun createSegment(
         shouldCreateNewSession: Boolean,
-        app: BlockableApp,
+        target: BlockingTarget,
         sessionTime: Long,
         currentSessionState: SessionState,
         sessionStartDateTime: LocalDateTime,
     ) {
         if (shouldCreateNewSession) {
-            val newSegment = SessionSegment(app, sessionTime, sessionStartDateTime)
+            val newSegment = SessionSegment(target, sessionTime, sessionStartDateTime)
             Timber.i("Creating a session segment with session time of %s", sessionTime)
             val newSessionId = sessionSegmentStore.addSessionSegment(newSegment)
             sessionState.updateAndGet {
                 it.copy(
-                    segmentApp = app,
+                    segmentTarget = target,
                     sessionId = newSessionId,
                     shouldStartNewSessionOnNextUsage = false,
                     sessionStartLocalDate = sessionStartDateTime.toLocalDate(),
@@ -126,7 +126,7 @@ class SessionTrackerImpl @Inject constructor(
             sessionSegmentStore.updateSessionSegmentDuration(currentSessionState.sessionId, updatedSessionTotal)
             sessionState.updateAndGet {
                 it.copy(
-                    segmentApp = app,
+                    segmentTarget = target,
                     shouldStartNewSessionOnNextUsage = false,
                     currentSessionTotalTime = updatedSessionTotal,
                 )
@@ -134,7 +134,7 @@ class SessionTrackerImpl @Inject constructor(
         }
     }
 
-    override fun onAppOpen(app: BlockableApp) {
+    override fun onAppOpen(target: BlockingTarget) {
         val now = timeProvider.currentTimeInMillis()
         val state = sessionState.get()
 
@@ -143,8 +143,8 @@ class SessionTrackerImpl @Inject constructor(
         //  or if the last app close was long enough ago
         //  or if the session started on a different day
         val shouldStartNewSession = when {
-            state.sessionId == -1L || state.segmentApp == null -> true
-            state.segmentApp != app -> true
+            state.sessionId == -1L || state.segmentTarget == null -> true
+            state.segmentTarget != target -> true
             state.lastAppCloseTimestamp <= 0L -> false
             state.sessionStartLocalDate != timeProvider.localDateNow() -> true
             else -> (now - state.lastAppCloseTimestamp) > SESSION_MERGE_WINDOW_MILLIS
@@ -153,16 +153,16 @@ class SessionTrackerImpl @Inject constructor(
         // If we are starting a new session, create a session state with the new app and start time.
         //  Otherwise, we will continue the existing session segment.
         if (shouldStartNewSession) {
-            Timber.d("Starting a new session segment for app %s", app)
+            Timber.d("Starting a new session segment for target %s", target)
             sessionState.updateAndGet {
                 it.copy(
-                    segmentApp = app,
+                    segmentTarget = target,
                     shouldStartNewSessionOnNextUsage = true,
                     sessionStartLocalDate = timeProvider.localDateNow(),
                 )
             }
         } else {
-            Timber.d("Continuing existing session segment on app %s", app)
+            Timber.d("Continuing existing session segment on target %s", target)
         }
     }
 
@@ -180,7 +180,7 @@ class SessionTrackerImpl @Inject constructor(
      * whether to create a new session segment or append time to an existing one based on
      * user activity, such as switching apps or brief pauses in usage.
      *
-     * @param segmentApp The last app that was tracked. Used to detect app switches.
+      * @param segmentTarget The last blocking target that was tracked. Used to detect switches.
      * @param shouldStartNewSessionOnNextUsage A flag to indicate if a new session should be started.
      * @param sessionId The ID of the last session segment, for updating existing segments.
      * @param sessionStartLocalDate The local date when the current session started.
@@ -188,7 +188,7 @@ class SessionTrackerImpl @Inject constructor(
      * @param currentSessionTotalTime The total time of the current session, accumulated across usage reports.
      */
     private data class SessionState(
-        val segmentApp: BlockableApp? = null,
+          val segmentTarget: BlockingTarget? = null,
         val sessionId: Long = -1L,
         val shouldStartNewSessionOnNextUsage: Boolean = true,
         val sessionStartLocalDate: LocalDate,

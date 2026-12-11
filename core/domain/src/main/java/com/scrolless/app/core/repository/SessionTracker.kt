@@ -16,7 +16,7 @@
  */
 package com.scrolless.app.core.repository
 
-import com.scrolless.app.core.model.BlockableApp
+import com.scrolless.app.core.model.BlockingTarget
 
 interface SessionTracker {
 
@@ -31,14 +31,14 @@ interface SessionTracker {
      * Thread-safe and non-blocking.
      *
      * @param sessionTime Duration of the session in milliseconds
-     * @param app The app the session was on, if available
+        * @param target The content or full-app target the session was on
      */
-    suspend fun addToDailyUsage(sessionTime: Long, app: BlockableApp)
+        suspend fun addToDailyUsage(sessionTime: Long, target: BlockingTarget)
 
     /**
      * Called when a tracked app comes to the foreground.
      */
-    fun onAppOpen(app: BlockableApp)
+    fun onAppOpen(target: BlockingTarget)
 
     /**
      * Called when a tracked app closes or leaves to foreground.

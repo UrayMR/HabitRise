@@ -486,10 +486,10 @@ private fun buildUsageAnalyticsUiState(
 private fun buildUsageAnalyticsDayUiState(date: LocalDate, segments: List<SessionSegment>): UsageAnalyticsDayUiState {
     val sortedSegments = segments.sortedBy { it.startDateTime }
     val appTotals = sortedSegments
-        .groupBy { it.app }
-        .map { (app, appSegments) ->
+        .groupBy { it.target }
+        .map { (target, appSegments) ->
             AppUsageTotal(
-                app = app,
+                target = target,
                 totalMillis = appSegments.sumOf { it.durationMillis.coerceAtLeast(0L) },
             )
         }

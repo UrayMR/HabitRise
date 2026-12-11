@@ -58,7 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.scrolless.app.core.model.BlockOption
-import com.scrolless.app.core.model.BlockableApp
 import com.scrolless.app.core.model.IntervalUsage
 import com.scrolless.app.core.model.SessionSegment
 import com.scrolless.app.designsystem.component.AppUsageLegend
@@ -345,9 +344,9 @@ internal fun buildProgressBarSegments(
         val usageMillis = (rawUsageMillis * scale).toLong().coerceAtLeast(1L)
 
         ProgressBarSegment(
-            segmentName = segment.app.displayName(context),
+            segmentName = segment.target.displayName(context),
             usageMillis = usageMillis,
-            color = segment.app.analyticsColor(),
+            color = segment.target.analyticsColor(),
         )
     }
 }
@@ -365,6 +364,11 @@ internal fun buildLegendItems(progressBarSegments: List<ProgressBarSegment>): Li
         )
     }.sortedByDescending { it.first }
         .map { it.second }
+
+fun com.scrolless.app.core.model.BlockingTarget.displayName(context: Context): String = when (this) {
+    is com.scrolless.app.core.model.BlockingTarget.Content -> app.displayName(context)
+    is com.scrolless.app.core.model.BlockingTarget.FullApp -> packageName
+}
 
 @DevicePreviews
 @Composable

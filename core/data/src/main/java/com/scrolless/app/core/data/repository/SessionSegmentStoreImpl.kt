@@ -60,7 +60,7 @@ class SessionSegmentStoreImpl @Inject constructor(
 
     override suspend fun addSessionSegment(sessionSegment: SessionSegment): Long {
         val entity = SessionSegmentEntity(
-            app = sessionSegment.app,
+            app = sessionSegment.target.stableId,
             durationMillis = sessionSegment.durationMillis,
             startDateTime = sessionSegment.startDateTime,
         )
@@ -75,7 +75,7 @@ class SessionSegmentStoreImpl @Inject constructor(
         val nextDate = date.plusDays(1)
         val entities = sessionSegments.map { sessionSegment ->
             SessionSegmentEntity(
-                app = sessionSegment.app,
+                app = sessionSegment.target.stableId,
                 durationMillis = sessionSegment.durationMillis.coerceAtLeast(0L),
                 startDateTime = sessionSegment.startDateTime,
             )

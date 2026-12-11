@@ -17,6 +17,7 @@
 package com.scrolless.app.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
 import android.content.ComponentName
@@ -28,11 +29,13 @@ import com.scrolless.app.BuildConfig
 import com.scrolless.app.core.blocking.BlockingManager
 import com.scrolless.app.core.model.BlockOption
 import com.scrolless.app.core.model.BlockableApp
+import com.scrolless.app.core.model.BlockingTarget
 import com.scrolless.app.core.model.BlockingConfig
 import com.scrolless.app.core.model.BlockingResult
 import com.scrolless.app.core.model.ContentBlockAction
 import com.scrolless.app.core.model.ResolvedBlockableApp
 import com.scrolless.app.core.repository.BlockingConfigRepository
+import com.scrolless.app.core.repository.BlockingTargetsRepository
 import com.scrolless.app.core.repository.SessionTracker
 import com.scrolless.app.core.repository.UserSettingsStore
 import com.scrolless.app.debug.DebugOverlayConfig
@@ -120,6 +123,9 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
     @Inject
     lateinit var blockingConfigRepository: BlockingConfigRepository
 
+    @Inject
+    lateinit var blockingTargetsRepository: BlockingTargetsRepository
+
     /** Store for user settings, pause durations, and app preferences. */
     @Inject
     lateinit var userSettingsStore: UserSettingsStore
@@ -136,6 +142,9 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
 
     /** Currently active content session, including viewing state and any attached cover. */
     private var contentSession: ContentSession? = null
+
+    /** Currently active full-app session while a selected package is in the foreground. */
+    private var fullAppSession: FullAppSession? = null
 
     /** Scans the window tree to find target apps, videos, and compute cover coordinates. */
     private val contentScanner by lazy {
@@ -158,6 +167,9 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
     private val viewingSession: ContentSession?
         get() = contentSession?.takeUnless { it.isCovered }
 
+    private val activeFullAppSession: FullAppSession?
+        get() = fullAppSession
+
     /** Whether the user enabled the floating timer overlay in settings. */
     private var currentTimerOverlayEnabled: Boolean = false
 
@@ -177,8 +189,20 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
     private val isBlockingSuppressed: Boolean
         get() = isPauseActive() || contentSession?.blockingSuppressed == true
 
+    private val isFullAppBlockingSuppressed: Boolean
+        get() = isPauseActive()
+
     /** Currently tracked target app in the foreground, or null if unrelated. */
     private var currentForegroundBrainRotApp: ResolvedBlockableApp? = null
+
+    /** User-selected content targets that should be scanned. */
+    private var selectedContentTargets: Set<BlockableApp> = BlockableApp.entries.toSet()
+
+    /** User-selected full-app package names that should be blocked entirely. */
+    private var selectedFullAppPackages: Set<String> = emptySet()
+
+    private var lastFullAppBlockPackage: String? = null
+    private var lastFullAppBlockTimestamp: Long = 0L
 
     /** Last activity reported by a screen-change event; ordinary view events leave it unchanged. */
     private var currentActivity: ComponentName? = null
@@ -190,44 +214,62 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
             return@Runnable
         }
 
-        if (contentSession == null) {
+        if (contentSession == null && fullAppSession == null) {
             Timber.v("Periodic check runnable executed but no longer processing content")
             return@Runnable
         }
 
-        val session = viewingSession ?: return@Runnable
-        val elapsed = System.currentTimeMillis() - session.startedAtMillis
+        val contentViewing = viewingSession
+        if (contentViewing != null) {
+            val elapsed = System.currentTimeMillis() - contentViewing.startedAtMillis
 
-        if (isBlockingSuppressed) {
-            // While paused or suppressed, continue scheduling so usage and timer overlay stay current.
-            Timber.v(
-                "Periodic check skipped: elapsed=%d ms, paused=%b, suppressed=%b",
-                elapsed,
-                isPauseActive(),
-                session.blockingSuppressed,
-            )
-            mainHandler.postDelayed(videoCheckRunnable, 1000)
-        } else {
-            Timber.v("Periodic check running: elapsed=%d ms", elapsed)
-            serviceScope.launch {
-                val action = blockingManager.onPeriodicCheck(elapsed)
-                if (viewingSession !== session) return@launch
-                when (action) {
-                    is BlockingResult.BlockNow -> {
-                        Timber.i("Periodic check: limit reached (elapsed=%d). Navigating back.", elapsed)
-                        enforceBlocking(session)
-                    }
+            if (isBlockingSuppressed) {
+                // While paused or suppressed, continue scheduling so usage and timer overlay stay current.
+                Timber.v(
+                    "Periodic check skipped: elapsed=%d ms, paused=%b, suppressed=%b",
+                    elapsed,
+                    isPauseActive(),
+                    contentViewing.blockingSuppressed,
+                )
+                mainHandler.postDelayed(videoCheckRunnable, 1000)
+            } else {
+                Timber.v("Periodic check running: elapsed=%d ms", elapsed)
+                serviceScope.launch {
+                    val action = blockingManager.onPeriodicCheck(elapsed)
+                    if (viewingSession !== contentViewing) return@launch
+                    when (action) {
+                        is BlockingResult.BlockNow -> {
+                            Timber.i("Periodic check: limit reached (elapsed=%d). Enforcing block.", elapsed)
+                            enforceBlocking(contentViewing)
+                        }
 
-                    is BlockingResult.CheckLater -> {
-                        Timber.v("Periodic check: limit not reached, will check again later in %d ms", action.delayMillis)
-                        mainHandler.postDelayed(videoCheckRunnable, action.delayMillis)
-                    }
+                        is BlockingResult.CheckLater -> {
+                            Timber.v("Periodic check: limit not reached, will check again later in %d ms", action.delayMillis)
+                            mainHandler.postDelayed(videoCheckRunnable, action.delayMillis)
+                        }
 
-                    is BlockingResult.Continue -> {
-                        Timber.v("Periodic check: limit not reached, scheduling next check")
-                        mainHandler.postDelayed(videoCheckRunnable, 10000)
+                        is BlockingResult.Continue -> {
+                            Timber.v("Periodic check: limit not reached, scheduling next check")
+                            mainHandler.postDelayed(videoCheckRunnable, 10000)
+                        }
                     }
                 }
+            }
+            return@Runnable
+        }
+
+        val fullSession = activeFullAppSession ?: return@Runnable
+        val elapsed = System.currentTimeMillis() - fullSession.startedAtMillis
+        if (isFullAppBlockingSuppressed) {
+            mainHandler.postDelayed(videoCheckRunnable, 1000)
+            return@Runnable
+        }
+
+        serviceScope.launch {
+            when (val action = blockingManager.onPeriodicCheck(elapsed)) {
+                is BlockingResult.BlockNow -> enforceFullAppBlocking(fullSession)
+                is BlockingResult.CheckLater -> mainHandler.postDelayed(videoCheckRunnable, action.delayMillis)
+                is BlockingResult.Continue -> mainHandler.postDelayed(videoCheckRunnable, 10000)
             }
         }
     }
@@ -266,6 +308,28 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
                 .collect { (option, settings) ->
                     Timber.d("Blocking option changed: %s", option)
                     blockingManager.init(option, settings)
+                    reconsiderVisibleContent()
+                }
+        }
+
+        serviceScope.launch {
+            blockingTargetsRepository.observeSelectedContentTargets()
+                .distinctUntilChanged()
+                .collect { targets ->
+                    selectedContentTargets = targets
+                    refreshServiceConfig()
+                    refreshDetectedContent()
+                    reconsiderVisibleContent()
+                }
+        }
+
+        serviceScope.launch {
+            blockingTargetsRepository.observeSelectedFullAppPackages()
+                .distinctUntilChanged()
+                .collect { packages ->
+                    selectedFullAppPackages = packages.filterNot { it == packageName }.toSet()
+                    refreshServiceConfig()
+                    refreshDetectedContent()
                     reconsiderVisibleContent()
                 }
         }
@@ -312,7 +376,7 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
     private fun handleTrackedAppExit(reason: String) {
         // A window cover can outlive tracking while its parent animates away. Screen-off clears it.
         if (!powerManager.isInteractive) blockedContentOverlayManager.hide()
-        if (contentSession == null && currentForegroundBrainRotApp == null) {
+        if (contentSession == null && currentForegroundBrainRotApp == null && fullAppSession == null) {
             return
         }
 
@@ -323,6 +387,9 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
 
         if (currentForegroundBrainRotApp != null) {
             updateForegroundAppState(null)
+        }
+        if (fullAppSession != null) {
+            onFullAppExited()
         }
     }
 
@@ -347,7 +414,7 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
      * or narrowly when idle to save battery.
      */
     private fun refreshServiceConfig() {
-        updateServiceConfig(contentSession != null || currentForegroundBrainRotApp != null)
+        updateServiceConfig(contentSession != null || currentForegroundBrainRotApp != null || fullAppSession != null)
     }
 
     /**
@@ -371,18 +438,31 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         val scan = contentScanner.scan(
             event.packageName?.toString(),
             event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED,
+            selectedContentApps = selectedContentTargets,
+            selectedFullAppPackages = selectedFullAppPackages,
             contentSession?.app,
             currentForegroundBrainRotApp,
             contentSession?.takeIf { it.isCovered }?.content?.cover,
         )
         if (scan.trackedAppExited) handleTrackedAppExit("covered app lost foreground")
-        val userActiveApp = scan.foregroundApp
+        val foregroundPackage = scan.foregroundPackage
+        val fullAppForeground = foregroundPackage != null && selectedFullAppPackages.contains(foregroundPackage)
+        val userActiveApp = if (fullAppForeground) null else scan.foregroundApp
         updateForegroundAppState(userActiveApp)
-        if (userActiveApp == null && contentSession == null) return
+        handleFullAppForegroundChange(foregroundPackage)
+        if (userActiveApp == null && contentSession == null && fullAppSession == null) return
         if (!scan.rootAvailable) {
             validateTrackedAppState("Root node missing")
             return
         }
+
+        if (fullAppForeground) {
+            if (contentSession != null) {
+                onBlockedContentExited(appLeft = true)
+            }
+            return
+        }
+
         val detectedContent = scan.content
 
         // No match means the user left the video, even if they stayed inside the same app.
@@ -416,11 +496,108 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
 
         if (nextApp != null) {
             Timber.v("**** User appears to have entered a brain rot app: %s (%s)", nextApp.app.name, nextApp.packageId)
-            sessionTracker.onAppOpen(nextApp.app)
+            sessionTracker.onAppOpen(BlockingTarget.Content(nextApp.app))
         }
 
         currentForegroundBrainRotApp = nextApp
         refreshServiceConfig()
+    }
+
+    private fun handleFullAppForegroundChange(foregroundPackage: String?) {
+        val selectedPackage = foregroundPackage?.takeIf { selectedFullAppPackages.contains(it) && it != packageName }
+        val current = fullAppSession
+
+        if (selectedPackage == null) {
+            if (current != null) onFullAppExited()
+            return
+        }
+
+        if (current?.packageName == selectedPackage) return
+
+        if (current != null) onFullAppExited()
+        onFullAppEntered(selectedPackage)
+    }
+
+    private fun onFullAppEntered(packageName: String) {
+        if (contentSession != null) {
+            onBlockedContentExited(appLeft = true)
+        }
+
+        val session = FullAppSession(packageName, System.currentTimeMillis())
+        fullAppSession = session
+        sessionTracker.onAppOpen(session.target)
+        refreshServiceConfig()
+        startPeriodicCheck()
+
+        serviceScope.launch {
+            val timerConfig = if (currentTimerOverlayEnabled) async { loadTimerConfig() } else null
+            val dailyUsageMillis = sessionTracker.getDailyUsage()
+            val shouldBlock = blockingManager.onEnterBlockedContent(dailyUsageMillis)
+            if (fullAppSession !== session) return@launch
+
+            if (!isFullAppBlockingSuppressed && shouldBlock) {
+                enforceFullAppBlocking(session)
+                return@launch
+            }
+
+            if (currentTimerOverlayEnabled) {
+                val config = if (timerConfig != null) timerConfig.await() else loadTimerConfig()
+                if (config != null) {
+                    showTimerOverlayForFullApp(session, config, dailyUsageMillis)
+                }
+            }
+        }
+    }
+
+    private fun showTimerOverlayForFullApp(session: FullAppSession, config: BlockingConfig, dailyUsageMillis: Long) {
+        if (!currentTimerOverlayEnabled || fullAppSession !== session) return
+        if (config.activeOption == BlockOption.IntervalTimer) {
+            timerOverlayManager.showInterval(
+                sessionStartAt = session.startedAtMillis,
+                intervalUsage = config.intervalUsage,
+                intervalLengthMillis = config.settings.intervalLengthMillis,
+            )
+        } else {
+            timerOverlayManager.showDaily(
+                sessionStartAt = session.startedAtMillis,
+                dailyUsageMillis = dailyUsageMillis,
+            )
+        }
+    }
+
+    private fun onFullAppExited() {
+        val session = fullAppSession ?: return
+        fullAppSession = null
+        stopPeriodicCheck()
+        val finished = session.finish(System.currentTimeMillis()) ?: return
+        timerOverlayManager.hide(finished.startedAtMillis, finished.endedAtMillis)
+        sessionTracker.onAppClose()
+        refreshServiceConfig()
+
+        serviceScope.launch {
+            saveFullAppViewing(finished)
+        }
+    }
+
+    private suspend fun saveFullAppViewing(finished: FinishedFullAppViewing) {
+        if (finished.durationMillis >= MIN_TRACKED_DURATION_MILLIS) {
+            sessionTracker.addToDailyUsage(finished.durationMillis, finished.target)
+            blockingManager.onExitBlockedContent(finished.startedAtMillis, finished.endedAtMillis)
+        } else {
+            blockingManager.onExitBlockedContent(finished.startedAtMillis, finished.startedAtMillis)
+        }
+    }
+
+    private fun enforceFullAppBlocking(session: FullAppSession) {
+        if (fullAppSession !== session || isFullAppBlockingSuppressed) return
+
+        val now = System.currentTimeMillis()
+        if (lastFullAppBlockPackage == session.packageName && now - lastFullAppBlockTimestamp < 1200L) {
+            return
+        }
+        lastFullAppBlockPackage = session.packageName
+        lastFullAppBlockTimestamp = now
+        performGlobalAction(GLOBAL_ACTION_HOME)
     }
 
     /** Called when the accessibility service is interrupted by the system. */
@@ -436,6 +613,7 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         stopPeriodicCheck()
         mainHandler.removeCallbacks(coveredContentCheck)
         blockedContentOverlayManager.hide()
+        onFullAppExited()
         timerOverlayManager.cleanup()
         serviceScope.cancel()
     }
@@ -558,7 +736,9 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         contentSession = null
         val hadCover = session?.content?.cover != null
         val finished = session?.finish(System.currentTimeMillis())
-        stopPeriodicCheck()
+        if (fullAppSession == null) {
+            stopPeriodicCheck()
+        }
         mainHandler.removeCallbacks(coveredContentCheck)
         // Keep an attached cover during app switching, but remove it when changing screens in the app.
         if (hadCover) {
@@ -570,14 +750,16 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         }
         refreshServiceConfig()
         if (finished == null) return // A covered player already finished its viewing session.
-        timerOverlayManager.hide(finished.startedAtMillis, finished.endedAtMillis)
+        if (fullAppSession == null) {
+            timerOverlayManager.hide(finished.startedAtMillis, finished.endedAtMillis)
+        }
         serviceScope.launch { saveViewing(finished) }
     }
 
     /** Records viewing time in the session tracker and closes the session with the blocking manager. */
     private suspend fun saveViewing(finished: FinishedViewing) {
         if (finished.durationMillis >= MIN_TRACKED_DURATION_MILLIS) {
-            sessionTracker.addToDailyUsage(finished.durationMillis, finished.app.app)
+            sessionTracker.addToDailyUsage(finished.durationMillis, BlockingTarget.Content(finished.app.app))
             blockingManager.onExitBlockedContent(finished.startedAtMillis, finished.endedAtMillis)
         } else {
             // Sub-second duration (such as content immediately blocked on enter) does not count as viewed content.
@@ -644,11 +826,24 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
     /** Re-scans visible windows to update the current content session. */
     private fun refreshDetectedContent() {
         if (!validateTrackedAppState("Content refresh")) return
+
+        if (fullAppSession != null) {
+            return
+        }
+
         val session = contentSession
         val app = session?.app ?: currentForegroundBrainRotApp
         if (app == null) {
             // Preferences can load before the first app event; discover what is already open.
-            val scan = contentScanner.scan(eventPackage = null, windowsChanged = true, trackedApp = null, foregroundApp = null)
+            val scan = contentScanner.scan(
+                eventPackage = null,
+                windowsChanged = true,
+                selectedContentApps = selectedContentTargets,
+                selectedFullAppPackages = selectedFullAppPackages,
+                trackedApp = null,
+                foregroundApp = null,
+            )
+            handleFullAppForegroundChange(scan.foregroundPackage)
             updateForegroundAppState(scan.foregroundApp)
             scan.content?.let(::onBlockedContentDetected)
             return
@@ -664,6 +859,18 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
 
     /** Checks if the user's latest settings or allowances should block or unblock the current screen. */
     private fun reconsiderVisibleContent() {
+        val fullSession = fullAppSession
+        if (fullSession != null) {
+            serviceScope.launch {
+                val shouldBlock = blockingManager.onPeriodicCheck(System.currentTimeMillis() - fullSession.startedAtMillis) == BlockingResult.BlockNow
+                if (fullAppSession !== fullSession) return@launch
+                if (!isFullAppBlockingSuppressed && shouldBlock) {
+                    enforceFullAppBlocking(fullSession)
+                }
+            }
+            return
+        }
+
         val current = contentSession ?: return
         if (current.app.coverDetector != null && !contentScanner.isAppVisible(current.app)) {
             handleTrackedAppExit("app lost foreground before reconsidering content")
@@ -710,7 +917,12 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
             // Ensure windows are available for visibility-based exit checks.
             info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         } else {
-            info.packageNames = BlockableApp.entries.flatMap { it.getPackageIds() }.toTypedArray()
+            val monitoredPackages = selectedContentTargets
+                .flatMap { it.getPackageIds() }
+                .plus(selectedFullAppPackages)
+                .filterNot { it == packageName }
+                .distinct()
+            info.packageNames = monitoredPackages.toTypedArray()
             Timber.d("Restricted service configuration to target packages only")
         }
         serviceInfo = info

@@ -154,4 +154,21 @@ abstract class UserSettingsDao : BaseDao<UserSettingsEntity> {
 
     @Query("UPDATE user_settings SET dynamic_color_enabled = :enabled WHERE id = 1")
     abstract suspend fun setDynamicColorEnabled(enabled: Boolean)
+
+    @Query("SELECT selected_content_targets FROM user_settings WHERE id = 1")
+    abstract fun getSelectedContentTargetsRaw(): Flow<String>
+
+    @Query("SELECT content_targets_configured FROM user_settings WHERE id = 1")
+    abstract fun getContentTargetsConfigured(): Flow<Boolean>
+
+    @Query(
+        "UPDATE user_settings SET selected_content_targets = :serializedTargets, content_targets_configured = :configured WHERE id = 1",
+    )
+    abstract suspend fun setSelectedContentTargetsRaw(serializedTargets: String, configured: Boolean)
+
+    @Query("SELECT selected_full_app_packages FROM user_settings WHERE id = 1")
+    abstract fun getSelectedFullAppPackagesRaw(): Flow<String>
+
+    @Query("UPDATE user_settings SET selected_full_app_packages = :serializedPackages WHERE id = 1")
+    abstract suspend fun setSelectedFullAppPackagesRaw(serializedPackages: String)
 }

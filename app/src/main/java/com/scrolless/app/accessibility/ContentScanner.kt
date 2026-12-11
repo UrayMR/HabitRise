@@ -57,6 +57,7 @@ internal class ContentScanner(
      * @property content Details of any blocked video or screen found, or null if nothing matched.
      */
     data class Result(
+        val foregroundPackage: String?,
         val foregroundApp: ResolvedBlockableApp?,
         val trackedAppExited: Boolean,
         val rootAvailable: Boolean,
@@ -75,6 +76,8 @@ internal class ContentScanner(
     fun scan(
         eventPackage: String?,
         windowsChanged: Boolean,
+        selectedContentApps: Set<BlockableApp>,
+        selectedFullAppPackages: Set<String>,
         trackedApp: ResolvedBlockableApp?,
         foregroundApp: ResolvedBlockableApp?,
         activeCover: ContentCover? = null,
@@ -91,12 +94,12 @@ internal class ContentScanner(
         }
 
         val currentForegroundApp = if (trackedAppExited) null else foregroundApp
-        val activeApp = resolveForegroundBrainRotApp(packageId, appWindows, currentForegroundApp)
+        val activeApp = resolveForegroundBrainRotApp(packageId, appWindows, currentForegroundApp, selectedContentApps)
         val remainingTrackedApp = if (trackedAppExited) null else trackedApp
 
         // Neither an active app nor an ongoing tracked session is on screen.
         if (activeApp == null && remainingTrackedApp == null) {
-            return Result(null, trackedAppExited, true, null)
+            return Result(appWindows.foregroundPackage, null, trackedAppExited, true, null)
         }
 
         val root = findRootNode(appWindows, activeApp)
@@ -104,9 +107,17 @@ internal class ContentScanner(
         // Prioritize activeApp.packageId so events from system UI or keyboards don't skip detection.
         val targetPackageId = activeApp?.packageId ?: packageId
         val content = root?.let {
-            detectBlockedContent(targetPackageId, it, appWindows, remainingTrackedApp, activeCover)
+            detectBlockedContent(
+                packageId = targetPackageId,
+                rootNode = it,
+                appWindows = appWindows,
+                selectedContentApps = selectedContentApps,
+                selectedFullAppPackages = selectedFullAppPackages,
+                trackedApp = remainingTrackedApp,
+                activeCover = activeCover,
+            )
         }
-        return Result(activeApp, trackedAppExited, root != null, content)
+        return Result(appWindows.foregroundPackage, activeApp, trackedAppExited, root != null, content)
     }
 
     private fun findRootNode(appWindows: AppWindows, activeApp: ResolvedBlockableApp?): AccessibilityNodeInfo? {
@@ -121,9 +132,10 @@ internal class ContentScanner(
         packageId: String,
         appWindows: AppWindows,
         currentForegroundBrainRotApp: ResolvedBlockableApp?,
+        selectedContentApps: Set<BlockableApp>,
     ): ResolvedBlockableApp? {
 
-        val eventApp = BlockableApp.entries.firstNotNullOfOrNull { app ->
+        val eventApp = selectedContentApps.firstNotNullOfOrNull { app ->
             app.resolvePackage(packageId)?.let { ResolvedBlockableApp(app, it) }
         }
         // Keyboard/system events may arrive while the tracked app remains visible.
@@ -135,13 +147,18 @@ internal class ContentScanner(
         packageId: String,
         rootNode: AccessibilityNodeInfo,
         appWindows: AppWindows,
+        selectedContentApps: Set<BlockableApp>,
+        selectedFullAppPackages: Set<String>,
         trackedApp: ResolvedBlockableApp?,
         activeCover: ContentCover? = null,
     ): DetectedBlockedContent? {
+        // Full-app blocking takes priority for the selected package, so skip content detection there.
+        if (selectedFullAppPackages.contains(packageId)) return null
+
         // Check each app/root pair once, including variants that share a package.
         val apps = buildList {
             trackedApp?.let(::add)
-            BlockableApp.entries.forEach { app -> app.resolvePackage(packageId)?.let { add(ResolvedBlockableApp(app, it)) } }
+            selectedContentApps.forEach { app -> app.resolvePackage(packageId)?.let { add(ResolvedBlockableApp(app, it)) } }
         }.distinct()
         val roots = (listOf(rootNode) + appWindows.roots.values.filterNotNull()).distinct()
         return apps.firstNotNullOfOrNull { app ->

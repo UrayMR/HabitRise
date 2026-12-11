@@ -21,6 +21,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.scrolless.app.core.model.BlockableApp
+import com.scrolless.app.core.model.BlockingTarget
 import com.scrolless.app.core.model.SessionSegment
 import java.time.LocalDateTime
 
@@ -35,14 +36,17 @@ import java.time.LocalDateTime
 data class SessionSegmentEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
-    val app: BlockableApp,
+    val app: String,
     val durationMillis: Long,
     val startDateTime: LocalDateTime,
 )
 
 fun SessionSegmentEntity.toSessionSegment(): SessionSegment {
+    val parsedTarget = BlockingTarget.parse(app)
+        ?: BlockingTarget.fromContentAppName(app)
+        ?: BlockingTarget.FullApp(app)
     return SessionSegment(
-        app = this.app,
+        target = parsedTarget,
         durationMillis = this.durationMillis,
         startDateTime = this.startDateTime,
     )
