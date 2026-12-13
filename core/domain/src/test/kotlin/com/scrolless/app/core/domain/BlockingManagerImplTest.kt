@@ -19,13 +19,13 @@ package com.scrolless.app.core.domain
 import com.scrolless.app.core.blocking.BlockingManagerImpl
 import com.scrolless.app.core.blocking.time.TimeProvider
 import com.scrolless.app.core.model.BlockOption
-import com.scrolless.app.core.model.BlockableApp
 import com.scrolless.app.core.model.BlockingConfig
 import com.scrolless.app.core.model.BlockingResult
 import com.scrolless.app.core.model.BlockingSettings
 import com.scrolless.app.core.model.IntervalUsage
 import com.scrolless.app.core.repository.BlockingConfigRepository
 import com.scrolless.app.core.repository.SessionTracker
+import com.scrolless.app.core.model.BlockingTarget
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.Flow
@@ -91,8 +91,8 @@ class BlockingManagerImplTest {
 
     private class FakeSessionTracker(private val dailyUsageMillis: Long) : SessionTracker {
         override suspend fun getDailyUsage(): Long = dailyUsageMillis
-        override suspend fun addToDailyUsage(sessionTime: Long, app: BlockableApp) = Unit
-        override fun onAppOpen(app: BlockableApp) = Unit
+        override suspend fun addToDailyUsage(sessionTime: Long, target: BlockingTarget) = Unit
+        override fun onAppOpen(target: BlockingTarget) = Unit
         override fun onAppClose() = Unit
     }
 

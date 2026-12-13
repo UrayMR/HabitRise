@@ -40,6 +40,7 @@ import com.scrolless.app.core.model.BlockableApp
 import com.scrolless.app.core.model.BlockingSettings
 import com.scrolless.app.core.model.IntervalUsage
 import com.scrolless.app.core.model.SessionSegment
+import com.scrolless.app.core.model.BlockingTarget
 import com.scrolless.app.designsystem.theme.ScrollessTheme
 import com.scrolless.app.designsystem.theme.indicatorColor
 import com.scrolless.app.designsystem.theme.usageStatusFor
@@ -294,11 +295,11 @@ fun HomeScreenPreview() {
         currentUsage = TimeUnit.MINUTES.toMillis(42),
         progress = 70,
         listSessionSegments = listOf(
-            SessionSegment(BlockableApp.FACEBOOK, TimeUnit.MINUTES.toMillis(8), LocalDateTime.of(2026, 10, 2, 0, 55)),
-            SessionSegment(BlockableApp.FACEBOOK_LITE, TimeUnit.MINUTES.toMillis(5), LocalDateTime.of(2026, 10, 2, 1, 0)),
-            SessionSegment(BlockableApp.REELS, TimeUnit.MINUTES.toMillis(10), LocalDateTime.of(2026, 10, 2, 1, 2)),
-            SessionSegment(BlockableApp.REELS, TimeUnit.MINUTES.toMillis(3), LocalDateTime.of(2026, 10, 2, 1, 2)),
-            SessionSegment(BlockableApp.SHORTS, TimeUnit.MINUTES.toMillis(3), LocalDateTime.of(2026, 10, 2, 1, 2)),
+            SessionSegment(BlockingTarget.Content(BlockableApp.FACEBOOK), TimeUnit.MINUTES.toMillis(8), LocalDateTime.of(2026, 10, 2, 0, 55)),
+            SessionSegment(BlockingTarget.Content(BlockableApp.FACEBOOK_LITE), TimeUnit.MINUTES.toMillis(5), LocalDateTime.of(2026, 10, 2, 1, 0)),
+            SessionSegment(BlockingTarget.Content(BlockableApp.REELS), TimeUnit.MINUTES.toMillis(10), LocalDateTime.of(2026, 10, 2, 1, 2)),
+            SessionSegment(BlockingTarget.Content(BlockableApp.REELS), TimeUnit.MINUTES.toMillis(3), LocalDateTime.of(2026, 10, 2, 1, 2)),
+            SessionSegment(BlockingTarget.Content(BlockableApp.SHORTS), TimeUnit.MINUTES.toMillis(3), LocalDateTime.of(2026, 10, 2, 1, 2)),
         ),
     )
 

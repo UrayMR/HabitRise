@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.sp
 import com.scrolless.app.core.model.BlockOption
 import com.scrolless.app.core.model.IntervalUsage
 import com.scrolless.app.core.model.SessionSegment
+import com.scrolless.app.core.model.BlockableApp
+import com.scrolless.app.core.model.BlockingTarget
 import com.scrolless.app.designsystem.component.AppUsageLegend
 import com.scrolless.app.designsystem.component.AutoResizingText
 import com.scrolless.app.designsystem.component.LegendItem
@@ -383,9 +385,9 @@ fun ProgressCardPreview() {
                 intervalLengthMillis = 0L,
                 intervalUsage = IntervalUsage.NOT_STARTED,
                 listSessionSegments = listOf(
-                    SessionSegment(BlockableApp.TIKTOK, 1800000L, java.time.LocalDateTime.now()),
-                    SessionSegment(BlockableApp.REELS, 1200000L, java.time.LocalDateTime.now()),
-                    SessionSegment(BlockableApp.FACEBOOK, 600000L, java.time.LocalDateTime.now()),
+                    SessionSegment(BlockingTarget.Content(BlockableApp.TIKTOK), 1800000L, java.time.LocalDateTime.now()),
+                    SessionSegment(BlockingTarget.Content(BlockableApp.REELS), 1200000L, java.time.LocalDateTime.now()),
+                    SessionSegment(BlockingTarget.Content(BlockableApp.FACEBOOK), 600000L, java.time.LocalDateTime.now()),
                 ),
             )
         }

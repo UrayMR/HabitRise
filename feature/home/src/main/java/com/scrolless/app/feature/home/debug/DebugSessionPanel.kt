@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.scrolless.app.core.model.BlockableApp
+import com.scrolless.app.core.model.BlockingTarget
 import com.scrolless.app.core.model.SessionSegment
 import com.scrolless.app.designsystem.theme.ScrollessPillShape
 import com.scrolless.app.designsystem.theme.ScrollessTheme
@@ -266,7 +267,7 @@ private fun DebugDayTimelinePanel(
     fun addSession() {
         val maxDurationMinutes = (DAY_TOTAL_MINUTES - selectedStartMinutes).coerceAtLeast(0)
         val newSegment = SessionSegment(
-            app = selectedApp,
+            target = BlockingTarget.Content(selectedApp),
             durationMillis = TimeUnit.MINUTES.toMillis(minOf(newSessionDurationMinutes, maxDurationMinutes).toLong()),
             startDateTime = selectedDate.atStartOfDay().plusMinutes(selectedStartMinutes.toLong()),
         )
@@ -293,7 +294,7 @@ private fun DebugDayTimelinePanel(
 
             val app = apps[Random.nextInt(apps.size)]
             val segment = SessionSegment(
-                app = app,
+                target = BlockingTarget.Content(app),
                 durationMillis = TimeUnit.MINUTES.toMillis(durationMinutes.toLong()),
                 startDateTime = selectedDate.atStartOfDay().plusMinutes(currentMinute.toLong()),
             )
@@ -712,8 +713,8 @@ private fun TimelineSessionBlock(segment: SessionSegment, index: Int, dayStart: 
     val leftOffset = TIMELINE_TRACK_WIDTH * (startMinutes / DAY_TOTAL_MINUTES.toFloat())
     val rawWidth = TIMELINE_TRACK_WIDTH * ((endMinutes - startMinutes) / DAY_TOTAL_MINUTES.toFloat())
     val blockWidth = rawWidth.coerceAtLeast(MIN_TIMELINE_SEGMENT_WIDTH)
-    val appColor = segment.app.analyticsColor()
-    val backgroundColor = appColor.copy(alpha = 0.22f + ((index % 2) * 0.08f))
+    val targetColor = segment.target.analyticsColor()
+    val backgroundColor = targetColor.copy(alpha = 0.22f + ((index % 2) * 0.08f))
 
     Box(
         modifier = Modifier
@@ -725,12 +726,12 @@ private fun TimelineSessionBlock(segment: SessionSegment, index: Int, dayStart: 
             .height(TIMELINE_SEGMENT_HEIGHT)
             .clip(MaterialTheme.shapes.medium)
             .background(backgroundColor)
-            .border(1.dp, appColor.copy(alpha = 0.6f), MaterialTheme.shapes.medium)
+            .border(1.dp, targetColor.copy(alpha = 0.6f), MaterialTheme.shapes.medium)
             .padding(horizontal = MaterialTheme.spacing.extraSmall + 2.dp, vertical = MaterialTheme.spacing.extraSmall),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
-            text = "${segment.app.analyticsDisplayName()} • ${segment.timelineLabel(durationMinutes)}",
+            text = "${segment.target.analyticsDisplayName()} • ${segment.timelineLabel(durationMinutes)}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -770,11 +771,11 @@ private fun PreviewDebugUsagePanel() {
         Surface(modifier = Modifier.fillMaxSize()) {
             FloatingDebugUsagePanel(
                 sessionSegments = listOf(
-                    SessionSegment(BlockableApp.FACEBOOK, TimeUnit.MINUTES.toMillis(12), today.atTime(8, 5)),
-                    SessionSegment(BlockableApp.FACEBOOK_LITE, TimeUnit.MINUTES.toMillis(10), today.atTime(8, 30)),
-                    SessionSegment(BlockableApp.REELS, TimeUnit.MINUTES.toMillis(18), today.atTime(9, 20)),
-                    SessionSegment(BlockableApp.REELS, TimeUnit.MINUTES.toMillis(35), today.atTime(12, 10)),
-                    SessionSegment(BlockableApp.REELS, TimeUnit.MINUTES.toMillis(22), today.atTime(20, 5)),
+                    SessionSegment(BlockingTarget.Content(BlockableApp.FACEBOOK), TimeUnit.MINUTES.toMillis(12), today.atTime(8, 5)),
+                    SessionSegment(BlockingTarget.Content(BlockableApp.FACEBOOK_LITE), TimeUnit.MINUTES.toMillis(10), today.atTime(8, 30)),
+                    SessionSegment(BlockingTarget.Content(BlockableApp.REELS), TimeUnit.MINUTES.toMillis(18), today.atTime(9, 20)),
+                    SessionSegment(BlockingTarget.Content(BlockableApp.REELS), TimeUnit.MINUTES.toMillis(35), today.atTime(12, 10)),
+                    SessionSegment(BlockingTarget.Content(BlockableApp.REELS), TimeUnit.MINUTES.toMillis(22), today.atTime(20, 5)),
                 ),
                 selectedDate = today,
                 isExpanded = true,

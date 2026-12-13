@@ -19,6 +19,7 @@ package com.scrolless.app.core.domain.usage
 import com.scrolless.app.core.model.BlockableApp
 import com.scrolless.app.core.model.SessionSegment
 import com.scrolless.app.core.model.usage.calculateDailyTotals
+import com.scrolless.app.core.model.BlockingTarget
 import com.scrolless.app.core.model.usage.calculateWeekdayAverages
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -94,7 +95,7 @@ class UsageAnalyticsExtensionsTest {
     }
 
     private fun segment(app: BlockableApp, date: LocalDate, hour: Int, durationMillis: Long): SessionSegment = SessionSegment(
-        app = app,
+        target = BlockingTarget.Content(app),
         durationMillis = durationMillis,
         startDateTime = date.atTime(hour, 0),
     )

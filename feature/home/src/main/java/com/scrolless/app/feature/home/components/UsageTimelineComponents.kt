@@ -569,10 +569,10 @@ private fun previewUsageAnalytics(populated: Boolean): UsageAnalyticsUiState {
         emptyList()
     } else {
         listOf(
-            SessionSegment(BlockableApp.REELS, TimeUnit.MINUTES.toMillis(18), date.atTime(8, 10)),
-            SessionSegment(BlockableApp.SHORTS, TimeUnit.MINUTES.toMillis(12), date.atTime(12, 35)),
-            SessionSegment(BlockableApp.TIKTOK, TimeUnit.MINUTES.toMillis(22), date.atTime(19, 20)),
-            SessionSegment(BlockableApp.REELS, TimeUnit.MINUTES.toMillis(9), date.atTime(22, 5)),
+            SessionSegment(BlockingTarget.Content(BlockableApp.REELS), TimeUnit.MINUTES.toMillis(18), date.atTime(8, 10)),
+            SessionSegment(BlockingTarget.Content(BlockableApp.SHORTS), TimeUnit.MINUTES.toMillis(12), date.atTime(12, 35)),
+            SessionSegment(BlockingTarget.Content(BlockableApp.TIKTOK), TimeUnit.MINUTES.toMillis(22), date.atTime(19, 20)),
+            SessionSegment(BlockingTarget.Content(BlockableApp.REELS), TimeUnit.MINUTES.toMillis(9), date.atTime(22, 5)),
         )
     }
     val appTotals = segments.groupBy { it.target }.map { (target, appSegments) ->

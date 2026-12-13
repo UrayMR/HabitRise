@@ -20,6 +20,7 @@ import com.scrolless.app.core.domain.utils.TestSchedulerTimeProvider
 import com.scrolless.app.core.model.BlockableApp
 import com.scrolless.app.core.model.SessionSegment
 import com.scrolless.app.core.repository.SessionSegmentStore
+import com.scrolless.app.core.model.BlockingTarget
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -55,7 +56,7 @@ class SessionTrackerTest : BaseTest() {
 
         coEvery { store.addSessionSegment(any()) } returns 1L
 
-        val app = BlockableApp.REELS
+        val app = BlockingTarget.Content(BlockableApp.REELS)
         sessionTracker.onAppOpen(app)
 
         val sessionTime = 200L
@@ -74,7 +75,7 @@ class SessionTrackerTest : BaseTest() {
         coEvery { store.addSessionSegment(any()) } returns segmentId
         coEvery { store.updateSessionSegmentDuration(any(), any()) } returns Unit
 
-        val app = BlockableApp.REELS
+        val app = BlockingTarget.Content(BlockableApp.REELS)
         sessionTracker.onAppOpen(app)
 
         val firstSessionTime = 5_000L
@@ -98,7 +99,7 @@ class SessionTrackerTest : BaseTest() {
         coEvery { store.addSessionSegment(any()) } returns segmentId
         coEvery { store.updateSessionSegmentDuration(any(), any()) } returns Unit
 
-        val app = BlockableApp.REELS
+        val app = BlockingTarget.Content(BlockableApp.REELS)
         sessionTracker.onAppOpen(app)
 
         val firstSessionTime = 5_000L
@@ -130,7 +131,7 @@ class SessionTrackerTest : BaseTest() {
         coEvery { store.addSessionSegment(any()) } returns 1L
         coEvery { store.updateSessionSegmentDuration(any(), any()) } returns Unit
 
-        val app = BlockableApp.REELS
+        val app = BlockingTarget.Content(BlockableApp.REELS)
         sessionTracker.onAppOpen(app)
 
         val firstSessionTime = 5_000L
@@ -163,8 +164,8 @@ class SessionTrackerTest : BaseTest() {
         coEvery { store.addSessionSegment(capture(capturedSegments)) } returns 1L
         coEvery { store.updateSessionSegmentDuration(any(), any()) } returns Unit
 
-        val app1 = BlockableApp.REELS
-        val app2 = BlockableApp.SHORTS
+        val app1 = BlockingTarget.Content(BlockableApp.REELS)
+        val app2 = BlockingTarget.Content(BlockableApp.SHORTS)
 
         sessionTracker.onAppOpen(app1)
 
@@ -206,7 +207,7 @@ class SessionTrackerTest : BaseTest() {
         val millisUntil2355 = Duration.between(now, fiveMinutesBeforeMidnight).toMillis()
         delay(millisUntil2355.milliseconds)
 
-        val app = BlockableApp.REELS
+        val app = BlockingTarget.Content(BlockableApp.REELS)
         sessionTracker.onAppOpen(app)
 
         // 11-minute session that will go past midnight (5 mins before, 6 mins after)
@@ -242,7 +243,7 @@ class SessionTrackerTest : BaseTest() {
             val tenMinutesBeforeMidnight = initialNow.toLocalDate().atTime(23, 50)
             delay(Duration.between(initialNow, tenMinutesBeforeMidnight).toMillis().milliseconds)
 
-            val app = BlockableApp.REELS
+            val app = BlockingTarget.Content(BlockableApp.REELS)
             sessionTracker.onAppOpen(app)
 
             val blockedContentStart = tenMinutesBeforeMidnight.plusMinutes(15)
@@ -275,7 +276,7 @@ class SessionTrackerTest : BaseTest() {
         val millisUntilTimeToSet = Duration.between(now, firstTimeToSet).toMillis()
         delay(millisUntilTimeToSet.milliseconds)
 
-        val app = BlockableApp.REELS
+        val app = BlockingTarget.Content(BlockableApp.REELS)
         sessionTracker.onAppOpen(app)
 
         // 20-minute session that will WON'T go past midnight
