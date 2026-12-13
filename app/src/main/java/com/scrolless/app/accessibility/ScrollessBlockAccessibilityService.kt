@@ -40,6 +40,7 @@ import com.scrolless.app.core.repository.SessionTracker
 import com.scrolless.app.core.repository.UserSettingsStore
 import com.scrolless.app.debug.DebugOverlayConfig
 import com.scrolless.app.ui.overlay.BlockedContentOverlayManager
+import com.scrolless.app.ui.overlay.FullAppBlockingOverlayManager
 import com.scrolless.app.ui.overlay.TimerOverlayManager
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -92,6 +93,7 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         super.onCreate()
         timerOverlayManager.attachServiceContext(this)
         blockedContentOverlayManager.attachServiceContext(this)
+        fullAppBlockingOverlayManager.attachServiceContext(this)
 
         if (BuildConfig.DEBUG) {
             serviceScope.launch {
@@ -137,6 +139,10 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
     /** Manages the blocker overlay placed directly over distracting video players. */
     @Inject
     lateinit var blockedContentOverlayManager: BlockedContentOverlayManager
+
+    /** Manages the full-app blocker overlay placed over the entire screen. */
+    @Inject
+    lateinit var fullAppBlockingOverlayManager: FullAppBlockingOverlayManager
 
     private val powerManager by lazy { getSystemService(POWER_SERVICE) as PowerManager }
 
@@ -566,8 +572,11 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
     }
 
     private fun onFullAppExited() {
+        fullAppBlockingOverlayManager.hide()
         val session = fullAppSession ?: return
         fullAppSession = null
+        lastFullAppBlockPackage = null
+        lastFullAppBlockTimestamp = 0L
         stopPeriodicCheck()
         val finished = session.finish(System.currentTimeMillis()) ?: return
         timerOverlayManager.hide(finished.startedAtMillis, finished.endedAtMillis)
@@ -595,9 +604,16 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         if (lastFullAppBlockPackage == session.packageName && now - lastFullAppBlockTimestamp < 1200L) {
             return
         }
+
         lastFullAppBlockPackage = session.packageName
         lastFullAppBlockTimestamp = now
-        performGlobalAction(GLOBAL_ACTION_HOME)
+
+        val overlayShown = fullAppBlockingOverlayManager.show(session.packageName)
+
+        if (!overlayShown) {
+            Timber.w("Full-app overlay failed, returning to Home as fallback")
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }
     }
 
     /** Called when the accessibility service is interrupted by the system. */
@@ -614,6 +630,7 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         mainHandler.removeCallbacks(coveredContentCheck)
         blockedContentOverlayManager.hide()
         onFullAppExited()
+        fullAppBlockingOverlayManager.cleanup()
         timerOverlayManager.cleanup()
         serviceScope.cancel()
     }
@@ -862,11 +879,18 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         val fullSession = fullAppSession
         if (fullSession != null) {
             serviceScope.launch {
-                val shouldBlock = blockingManager.onPeriodicCheck(System.currentTimeMillis() - fullSession.startedAtMillis) == BlockingResult.BlockNow
+                val shouldBlock = blockingManager.onPeriodicCheck(
+                    System.currentTimeMillis() - fullSession.startedAtMillis,
+                ) == BlockingResult.BlockNow
+
                 if (fullAppSession !== fullSession) return@launch
-                if (!isFullAppBlockingSuppressed && shouldBlock) {
-                    enforceFullAppBlocking(fullSession)
+
+                if (isFullAppBlockingSuppressed || !shouldBlock) {
+                    fullAppBlockingOverlayManager.hide()
+                    return@launch
                 }
+
+                enforceFullAppBlocking(fullSession)
             }
             return
         }
