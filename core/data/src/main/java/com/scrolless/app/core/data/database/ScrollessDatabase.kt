@@ -34,7 +34,7 @@ import com.scrolless.app.core.data.database.model.UserSettingsEntity
         UserSettingsEntity::class,
         SessionSegmentEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 @TypeConverters(LocalDateTypeConverters::class, BlockableAppTypeConverters::class, LocalDateTimeTypeConverters::class)
@@ -319,6 +319,20 @@ abstract class ScrollessDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE user_settings ADD COLUMN theme_mode TEXT NOT NULL DEFAULT 'SYSTEM'")
                 db.execSQL("ALTER TABLE user_settings ADD COLUMN dynamic_color_enabled INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
+        /**
+         * Adds persistent blocking target selections.
+         *
+         * `content_targets_configured=0` means existing installs should keep all content rules active
+         * until the user explicitly edits the selection.
+         */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_settings ADD COLUMN selected_content_targets TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_settings ADD COLUMN selected_full_app_packages TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_settings ADD COLUMN content_targets_configured INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

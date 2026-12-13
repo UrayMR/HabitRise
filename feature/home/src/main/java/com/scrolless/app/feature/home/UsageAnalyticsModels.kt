@@ -17,7 +17,7 @@
 package com.scrolless.app.feature.home
 
 import androidx.compose.runtime.Immutable
-import com.scrolless.app.core.model.BlockableApp
+import com.scrolless.app.core.model.BlockingTarget
 import com.scrolless.app.core.model.SessionSegment
 import com.scrolless.app.core.model.usage.WeekdayUsageAverage
 import java.time.LocalDate
@@ -53,4 +53,4 @@ data class UsageAnalyticsDayUiState(
 )
 
 @Immutable
-data class AppUsageTotal(val app: BlockableApp, val totalMillis: Long)
+data class AppUsageTotal(val target: BlockingTarget, val totalMillis: Long)

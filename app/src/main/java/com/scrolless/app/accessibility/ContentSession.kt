@@ -17,6 +17,7 @@
 package com.scrolless.app.accessibility
 
 import com.scrolless.app.core.model.ContentBlockAction
+import com.scrolless.app.core.model.BlockingTarget
 import com.scrolless.app.core.model.ResolvedBlockableApp
 import com.scrolless.app.ui.overlay.ContentCover
 
@@ -76,4 +77,22 @@ internal class ContentSession(var content: DetectedBlockedContent, val startedAt
 /** Completed viewing session ready to be saved to usage history. */
 internal data class FinishedViewing(val app: ResolvedBlockableApp, val startedAtMillis: Long, val endedAtMillis: Long) {
     val durationMillis: Long get() = endedAtMillis - startedAtMillis
+}
+
+/** Tracks a full-app usage session while the selected package is in the foreground. */
+internal class FullAppSession(val packageName: String, val startedAtMillis: Long) {
+    val target: BlockingTarget.FullApp = BlockingTarget.FullApp(packageName)
+
+    private var finished: Boolean = false
+
+    fun finish(nowMillis: Long): FinishedFullAppViewing? {
+        if (finished) return null
+        finished = true
+        return FinishedFullAppViewing(packageName, startedAtMillis, maxOf(startedAtMillis, nowMillis))
+    }
+}
+
+internal data class FinishedFullAppViewing(val packageName: String, val startedAtMillis: Long, val endedAtMillis: Long) {
+    val durationMillis: Long get() = endedAtMillis - startedAtMillis
+    val target: BlockingTarget.FullApp get() = BlockingTarget.FullApp(packageName)
 }

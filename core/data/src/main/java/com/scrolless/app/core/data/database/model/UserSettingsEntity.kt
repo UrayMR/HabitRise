@@ -25,6 +25,7 @@ import com.scrolless.app.core.model.BlockOption
 import com.scrolless.app.core.model.BlockingConfig
 import com.scrolless.app.core.model.BlockingSettings
 import com.scrolless.app.core.model.IntervalUsage
+import com.scrolless.app.core.model.BlockableApp
 import com.scrolless.app.core.model.ThemeMode
 
 /**
@@ -60,6 +61,9 @@ data class UserSettingsEntity(
     @ColumnInfo(name = "except_reels_sent_by_dm", defaultValue = "0") val allowVideosSentByDm: Boolean = false,
     @ColumnInfo(name = "theme_mode", defaultValue = "SYSTEM") val themeMode: ThemeMode = ThemeMode.SYSTEM,
     @ColumnInfo(name = "dynamic_color_enabled", defaultValue = "1") val dynamicColorEnabled: Boolean = true,
+    @ColumnInfo(name = "selected_content_targets", defaultValue = "") val selectedContentTargets: String = "",
+    @ColumnInfo(name = "selected_full_app_packages", defaultValue = "") val selectedFullAppPackages: String = "",
+    @ColumnInfo(name = "content_targets_configured", defaultValue = "0") val contentTargetsConfigured: Boolean = false,
 )
 
 fun UserSettingsEntity.toBlockingConfig(): BlockingConfig = BlockingConfig(
@@ -71,3 +75,19 @@ fun UserSettingsEntity.toBlockingConfig(): BlockingConfig = BlockingConfig(
     ),
     intervalUsage = IntervalUsage(startMillis = intervalWindowStartAt, usageMillis = intervalUsage),
 )
+
+fun UserSettingsEntity.selectedContentTargetsOrDefault(): Set<BlockableApp> {
+    if (!contentTargetsConfigured) return BlockableApp.entries.toSet()
+    if (selectedContentTargets.isBlank()) return emptySet()
+    return selectedContentTargets.split(',')
+        .mapNotNull { name -> BlockableApp.entries.find { it.name == name.trim() } }
+        .toSet()
+}
+
+fun UserSettingsEntity.selectedFullAppPackagesSet(): Set<String> {
+    if (selectedFullAppPackages.isBlank()) return emptySet()
+    return selectedFullAppPackages.split(',')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .toSet()
+}

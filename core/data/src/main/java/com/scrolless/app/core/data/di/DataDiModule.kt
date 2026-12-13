@@ -40,10 +40,12 @@ import com.scrolless.app.core.data.database.ScrollessDatabase
 import com.scrolless.app.core.data.database.dao.SessionSegmentDao
 import com.scrolless.app.core.data.database.dao.UserSettingsDao
 import com.scrolless.app.core.data.repository.BlockingConfigRepositoryImpl
+import com.scrolless.app.core.data.repository.BlockingTargetsRepositoryImpl
 import com.scrolless.app.core.data.repository.SessionSegmentStoreImpl
 import com.scrolless.app.core.data.repository.SessionTrackerImpl
 import com.scrolless.app.core.data.repository.UserSettingsStoreImpl
 import com.scrolless.app.core.repository.BlockingConfigRepository
+import com.scrolless.app.core.repository.BlockingTargetsRepository
 import com.scrolless.app.core.repository.SessionSegmentStore
 import com.scrolless.app.core.repository.SessionTracker
 import com.scrolless.app.core.repository.UserSettingsStore
@@ -72,8 +74,8 @@ object DataDiModule {
                 ScrollessDatabase.MIGRATION_9_10,
                 ScrollessDatabase.MIGRATION_10_11,
                 ScrollessDatabase.MIGRATION_11_12,
-            ).fallbackToDestructiveMigration(true) // Not recommended but for now it shouldn't matter
-            .fallbackToDestructiveMigrationOnDowngrade(true).addCallback(
+                ScrollessDatabase.MIGRATION_12_13,
+            ).addCallback(
                 object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
@@ -89,10 +91,12 @@ object DataDiModule {
                                                    first_launch_at, has_seen_review_prompt,
                                                    review_prompt_attempt_count, review_prompt_last_attempt_at,
                                                    pause_duration_millis, except_reels_sent_by_dm,
-                                                   theme_mode, dynamic_color_enabled)
+                                       include_stories, theme_mode, dynamic_color_enabled,
+                                       selected_content_targets, selected_full_app_packages,
+                                       content_targets_configured)
                         VALUES (1, 'NothingSelected', 0, 0, 0, 0, 0, 1, 0, 100, 0, 0, 0,
-                                CAST(strftime('%s','now') AS INTEGER) * 1000, 0, 0, 0, 300000, 0,
-                                'SYSTEM', 1)
+                            CAST(strftime('%s','now') AS INTEGER) * 1000, 0, 0, 0, 300000, 0,
+                            0, 'SYSTEM', 1, '', '', 0)
                         """,
                         )
                     }
@@ -112,6 +116,11 @@ object DataDiModule {
     @Singleton
     fun provideBlockingConfigRepository(userSettingsDao: UserSettingsDao, timeProvider: TimeProvider): BlockingConfigRepository =
         BlockingConfigRepositoryImpl(userSettingsDao = userSettingsDao, timeProvider = timeProvider)
+
+    @Provides
+    @Singleton
+    fun provideBlockingTargetsRepository(userSettingsDao: UserSettingsDao): BlockingTargetsRepository =
+        BlockingTargetsRepositoryImpl(userSettingsDao)
 
     @Provides
     @Singleton

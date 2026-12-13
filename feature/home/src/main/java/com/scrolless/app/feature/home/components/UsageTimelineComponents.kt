@@ -70,6 +70,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.scrolless.app.core.model.BlockableApp
+import com.scrolless.app.core.model.BlockingTarget
 import com.scrolless.app.core.model.SessionSegment
 import com.scrolless.app.designsystem.component.AutoResizingText
 import com.scrolless.app.designsystem.component.ScrollessCard
@@ -352,7 +353,7 @@ fun UsageTimelineCanvas(sessionSegments: List<SessionSegment>, selectedDate: Loc
                 val animatedTop = trackTop + (trackHeight - animatedHeight) / 2f
 
                 drawRoundRect(
-                    color = segment.app.analyticsColor(),
+                    color = segment.target.analyticsColor(),
                     topLeft = Offset(startX, animatedTop),
                     size = Size(width.coerceAtMost(size.width - startX), animatedHeight),
                     cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f),
@@ -409,11 +410,11 @@ fun SessionChunkRow(segment: SessionSegment) {
             modifier = Modifier
                 .width(4.dp)
                 .height(42.dp)
-                .background(segment.app.analyticsColor(), RoundedCornerShape(4.dp)),
+                .background(segment.target.analyticsColor(), RoundedCornerShape(4.dp)),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = segment.app.analyticsDisplayName(),
+                text = segment.target.analyticsDisplayName(),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -430,7 +431,7 @@ fun SessionChunkRow(segment: SessionSegment) {
         }
         Surface(
             shape = MaterialTheme.shapes.medium,
-            color = segment.app.analyticsColor().copy(alpha = 0.12f),
+            color = segment.target.analyticsColor().copy(alpha = 0.12f),
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             AutoResizingText(
@@ -501,6 +502,17 @@ fun BlockableApp.analyticsColor(): Color = when (this) {
     BlockableApp.TIKTOK_LITE -> tiktokLiteColor
 }
 
+@Composable
+fun BlockingTarget.analyticsDisplayName(): String = when (this) {
+    is BlockingTarget.Content -> app.analyticsDisplayName()
+    is BlockingTarget.FullApp -> packageName
+}
+
+fun BlockingTarget.analyticsColor(): Color = when (this) {
+    is BlockingTarget.Content -> app.analyticsColor()
+    is BlockingTarget.FullApp -> Color(0xFF5F8A8B)
+}
+
 // --- Analytics previews ---
 
 @Preview(name = "Usage Analytics Previous Day")
@@ -563,8 +575,8 @@ private fun previewUsageAnalytics(populated: Boolean): UsageAnalyticsUiState {
             SessionSegment(BlockableApp.REELS, TimeUnit.MINUTES.toMillis(9), date.atTime(22, 5)),
         )
     }
-    val appTotals = segments.groupBy { it.app }.map { (app, appSegments) ->
-        AppUsageTotal(app = app, totalMillis = appSegments.sumOf { it.durationMillis })
+    val appTotals = segments.groupBy { it.target }.map { (target, appSegments) ->
+        AppUsageTotal(target = target, totalMillis = appSegments.sumOf { it.durationMillis })
     }.sortedByDescending { it.totalMillis }
     return UsageAnalyticsUiState(
         selectedDate = date,
