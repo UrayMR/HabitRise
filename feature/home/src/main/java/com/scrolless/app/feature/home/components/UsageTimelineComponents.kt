@@ -505,7 +505,21 @@ fun BlockableApp.analyticsColor(): Color = when (this) {
 @Composable
 fun BlockingTarget.analyticsDisplayName(): String = when (this) {
     is BlockingTarget.Content -> app.analyticsDisplayName()
-    is BlockingTarget.FullApp -> packageName
+
+    is BlockingTarget.FullApp -> {
+        val context = LocalContext.current
+
+        remember(context, packageName) {
+            runCatching {
+                val applicationInfo =
+                    context.packageManager.getApplicationInfo(packageName, 0)
+
+                context.packageManager
+                    .getApplicationLabel(applicationInfo)
+                    .toString()
+            }.getOrDefault(packageName)
+        }
+    }
 }
 
 fun BlockingTarget.analyticsColor(): Color = when (this) {

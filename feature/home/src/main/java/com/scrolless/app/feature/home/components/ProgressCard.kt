@@ -368,8 +368,18 @@ internal fun buildLegendItems(progressBarSegments: List<ProgressBarSegment>): Li
         .map { it.second }
 
 fun com.scrolless.app.core.model.BlockingTarget.displayName(context: Context): String = when (this) {
-    is com.scrolless.app.core.model.BlockingTarget.Content -> app.displayName(context)
-    is com.scrolless.app.core.model.BlockingTarget.FullApp -> packageName
+    is com.scrolless.app.core.model.BlockingTarget.Content -> {
+            app.displayName(context)
+        }
+
+    is com.scrolless.app.core.model.BlockingTarget.FullApp -> {
+        runCatching {
+            val applicationInfo =
+                context.packageManager.getApplicationInfo(packageName, 0)
+
+            context.packageManager.getApplicationLabel(applicationInfo).toString()
+        }.getOrDefault(packageName)
+    }
 }
 
 @DevicePreviews
