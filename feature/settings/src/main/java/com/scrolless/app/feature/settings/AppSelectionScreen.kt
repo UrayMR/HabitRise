@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,6 +99,12 @@ private fun AppSelectionScreenContent(
     onRefresh: () -> Unit,
     onNavigateBack: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(searchQuery) {
+        listState.scrollToItem(0)
+    }
+
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -149,7 +157,10 @@ private fun AppSelectionScreenContent(
                         IconButton(
                             onClick = { onSearchQueryChange("") },
                         ) {
-                            Text("×")
+                            Icon(
+                                painter = painterResource(ScrollessIcons.Close),
+                                contentDescription = "Clear search query",
+                            )
                         }
                     }
                 },
@@ -204,6 +215,7 @@ private fun AppSelectionScreenContent(
 
                 else -> {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(
@@ -214,10 +226,7 @@ private fun AppSelectionScreenContent(
                                 app = app,
                                 selected = app.packageName in uiState.selectedPackages,
                                 onSelectionChange = { selected ->
-                                    onAppSelectionChange(
-                                        app.packageName,
-                                        selected,
-                                    )
+                                    onAppSelectionChange(app.packageName, selected)
                                 },
                             )
                         }
