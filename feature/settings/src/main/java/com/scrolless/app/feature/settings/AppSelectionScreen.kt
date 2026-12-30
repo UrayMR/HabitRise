@@ -101,7 +101,7 @@ private fun AppSelectionScreenContent(
 ) {
     val listState = rememberLazyListState()
 
-    LaunchedEffect(searchQuery) {
+    LaunchedEffect(searchQuery, uiState.selectedPackages) {
         listState.scrollToItem(0)
     }
 
