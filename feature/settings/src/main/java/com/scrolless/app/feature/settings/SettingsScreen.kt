@@ -79,21 +79,27 @@ import com.scrolless.app.designsystem.util.rememberHapticHelper
 import kotlin.math.roundToInt
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier, onNavigateBack: () -> Unit, onNavigateToAppSelection: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+fun SettingsScreen(
+    modifier: Modifier = Modifier, 
+    onNavigateBack: () -> Unit, 
+    onNavigateToAppSelection: () -> Unit, 
+    onNavigateToShortVideosSelection: () -> Unit, 
+    viewModel: SettingsViewModel = hiltViewModel()) {
+        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    SettingsScreenContent(
-        modifier = modifier,
-        uiState = uiState,
-        onPauseDurationChange = viewModel::onPauseDurationChange,
-        onAllowVideosSentByDmChange = viewModel::onAllowVideosSentByDmChange,
-        onTimerOverlayEnabledChange = viewModel::onTimerOverlayEnabledChange,
-        onIncludeStoriesChange = viewModel::onIncludeStoriesChange,
-        onThemeModeChange = viewModel::onThemeModeChange,
-        onDynamicColorEnabledChange = viewModel::onDynamicColorEnabledChange,
-        onNavigateBack = onNavigateBack,
-        onNavigateToAppSelection = onNavigateToAppSelection,
-    )
+        SettingsScreenContent(
+            modifier = modifier,
+            uiState = uiState,
+            onPauseDurationChange = viewModel::onPauseDurationChange,
+            onAllowVideosSentByDmChange = viewModel::onAllowVideosSentByDmChange,
+            onTimerOverlayEnabledChange = viewModel::onTimerOverlayEnabledChange,
+            onIncludeStoriesChange = viewModel::onIncludeStoriesChange,
+            onThemeModeChange = viewModel::onThemeModeChange,
+            onDynamicColorEnabledChange = viewModel::onDynamicColorEnabledChange,
+            onNavigateBack = onNavigateBack,
+            onNavigateToAppSelection = onNavigateToAppSelection,
+            onNavigateToShortVideosSelection = onNavigateToShortVideosSelection,
+        )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
@@ -109,6 +115,7 @@ private fun SettingsScreenContent(
     onDynamicColorEnabledChange: (Boolean) -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToAppSelection: () -> Unit,
+    onNavigateToShortVideosSelection: () -> Unit,
 ) {
     val sharedTransitionScope = LocalSharedTransitionScope.current
 
@@ -220,13 +227,37 @@ private fun SettingsScreenContent(
                             ),
                     ) {
                         Text(
-                            text = "Select apps to block",
+                            text = "App Blocking",
                             modifier = Modifier.weight(1f),
                         )
 
+                        Icon(
+                            painter = painterResource(id = ScrollessIcons.ChevronRight),
+                            contentDescription = "Open App Blocking Settings",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+
+                    SettingsDivider()
+
+                    TextButton(
+                        onClick = onNavigateToShortVideosSelection,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = MaterialTheme.spacing.large,
+                                vertical = MaterialTheme.spacing.small,
+                            ),
+                    ) {
                         Text(
-                            text = "›",
-                            style = MaterialTheme.typography.titleLarge,
+                            text = "Short Videos Blocking",
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        Icon(
+                            painter = painterResource(id = ScrollessIcons.ChevronRight),
+                            contentDescription = "Open Short Videos Blocking Settings",
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
 
@@ -420,6 +451,7 @@ private fun SettingsScreenPreview() {
             onThemeModeChange = {},
             onDynamicColorEnabledChange = {},
             onNavigateToAppSelection = {},
+            onNavigateToShortVideosSelection = {},
         )
     }
 }

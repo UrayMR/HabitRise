@@ -51,6 +51,9 @@ sealed interface ScrollessRoute : NavKey {
 
     @Serializable
     data object AppSelection : ScrollessRoute
+
+    @Serializable
+    data object ShortVideosSelection : ScrollessRoute
 }
 
 @Composable
@@ -75,6 +78,12 @@ class ScrollessAppState(val backStack: NavBackStack<NavKey>) {
     fun navigateToAppSelection() {
         if (backStack.lastOrNull() != ScrollessRoute.AppSelection) {
             backStack.add(ScrollessRoute.AppSelection)
+        }
+    }
+
+    fun navigateToShortVideosSelection() {
+        if (backStack.lastOrNull() != ScrollessRoute.ShortVideosSelection) {
+            backStack.add(ScrollessRoute.ShortVideosSelection)
         }
     }
 }
