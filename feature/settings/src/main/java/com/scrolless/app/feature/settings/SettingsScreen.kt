@@ -43,6 +43,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,7 +79,7 @@ import com.scrolless.app.designsystem.util.rememberHapticHelper
 import kotlin.math.roundToInt
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier, onNavigateBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(modifier: Modifier = Modifier, onNavigateBack: () -> Unit, onNavigateToAppSelection: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     SettingsScreenContent(
@@ -91,6 +92,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, onNavigateBack: () -> Unit, vi
         onThemeModeChange = viewModel::onThemeModeChange,
         onDynamicColorEnabledChange = viewModel::onDynamicColorEnabledChange,
         onNavigateBack = onNavigateBack,
+        onNavigateToAppSelection = onNavigateToAppSelection,
     )
 }
 
@@ -106,6 +108,7 @@ private fun SettingsScreenContent(
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorEnabledChange: (Boolean) -> Unit,
     onNavigateBack: () -> Unit,
+    onNavigateToAppSelection: () -> Unit,
 ) {
     val sharedTransitionScope = LocalSharedTransitionScope.current
 
@@ -207,6 +210,28 @@ private fun SettingsScreenContent(
                 Spacer(modifier = Modifier.height(MaterialTheme.spacing.small + 2.dp))
 
                 SettingsGroup {
+                    TextButton(
+                        onClick = onNavigateToAppSelection,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = MaterialTheme.spacing.large,
+                                vertical = MaterialTheme.spacing.small,
+                            ),
+                    ) {
+                        Text(
+                            text = "Select apps to block",
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        Text(
+                            text = "›",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    }
+
+                    SettingsDivider()
+
                     PauseDurationItem(
                         pauseDurationMinutes = uiState.pauseDurationMinutes,
                         onPauseDurationChange = onPauseDurationChange,
@@ -394,6 +419,7 @@ private fun SettingsScreenPreview() {
             onIncludeStoriesChange = {},
             onThemeModeChange = {},
             onDynamicColorEnabledChange = {},
+            onNavigateToAppSelection = {},
         )
     }
 }

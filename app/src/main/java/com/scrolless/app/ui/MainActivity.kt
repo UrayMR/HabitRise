@@ -37,6 +37,7 @@ import com.scrolless.app.designsystem.theme.LocalSharedTransitionScope
 import com.scrolless.app.designsystem.theme.ScrollessTheme
 import com.scrolless.app.feature.home.HomeScreen
 import com.scrolless.app.feature.settings.SettingsScreen
+import com.scrolless.app.feature.settings.AppSelectionScreen
 import com.scrolless.app.util.requestAppReview
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -82,6 +83,12 @@ class MainActivity : ComponentActivity() {
                                 }
                                 entry<ScrollessRoute.Settings> {
                                     SettingsScreen(
+                                        onNavigateBack = appState::navigateBack,
+                                        onNavigateToAppSelection = appState::navigateToAppSelection,
+                                    )
+                                }
+                                entry<ScrollessRoute.AppSelection> {
+                                    AppSelectionScreen(
                                         onNavigateBack = appState::navigateBack,
                                     )
                                 }
