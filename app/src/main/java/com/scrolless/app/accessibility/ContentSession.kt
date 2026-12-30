@@ -79,20 +79,74 @@ internal data class FinishedViewing(val app: ResolvedBlockableApp, val startedAt
     val durationMillis: Long get() = endedAtMillis - startedAtMillis
 }
 
-/** Tracks a full-app usage session while the selected package is in the foreground. */
-internal class FullAppSession(val packageName: String, val startedAtMillis: Long) {
+/** Tracks a full-app visit and its currently active usage period. */
+internal class FullAppSession(
+    val packageName: String,
+    val startedAtMillis: Long,
+) {
     val target: BlockingTarget.FullApp = BlockingTarget.FullApp(packageName)
 
-    private var finished: Boolean = false
+    private var finished = false
+    private var activePeriodStartMillis: Long? = startedAtMillis
 
+    /** Start time of the current active period, or null while blocking is displayed. */
+    val activePeriodStartedAtMillis: Long?
+        get() = activePeriodStartMillis
+
+    val isActive: Boolean
+        get() = activePeriodStartMillis != null
+
+    /**
+     * Ends the current active period without finishing the overall app visit.
+     * Returns null when the session is already paused or finished.
+     */
+    fun pause(nowMillis: Long): FinishedFullAppViewing? {
+        if (finished) return null
+        return finishActivePeriod(nowMillis)
+    }
+
+    /**
+     * Starts a new active period after the blocking overlay is removed.
+     * Returns false when already active or when the visit has finished.
+     */
+    fun resume(nowMillis: Long): Boolean {
+        if (finished || isActive) return false
+
+        activePeriodStartMillis = nowMillis
+        return true
+    }
+
+    /** Finishes the overall visit and returns its last active period, if any. */
     fun finish(nowMillis: Long): FinishedFullAppViewing? {
         if (finished) return null
+
+        val finishedPeriod = finishActivePeriod(nowMillis)
         finished = true
-        return FinishedFullAppViewing(packageName, startedAtMillis, maxOf(startedAtMillis, nowMillis))
+        return finishedPeriod
+    }
+
+    private fun finishActivePeriod(nowMillis: Long): FinishedFullAppViewing? {
+        val periodStart = activePeriodStartMillis ?: return null
+        activePeriodStartMillis = null
+
+        return FinishedFullAppViewing(
+            packageName = packageName,
+            startedAtMillis = periodStart,
+            endedAtMillis = maxOf(periodStart, nowMillis),
+        )
     }
 }
 
-internal data class FinishedFullAppViewing(val packageName: String, val startedAtMillis: Long, val endedAtMillis: Long) {
-    val durationMillis: Long get() = endedAtMillis - startedAtMillis
-    val target: BlockingTarget.FullApp get() = BlockingTarget.FullApp(packageName)
+/** A completed active usage period ready to be saved. */
+internal data class FinishedFullAppViewing(
+    val packageName: String,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long,
+) {
+    val durationMillis: Long
+        get() = endedAtMillis - startedAtMillis
+
+    val target: BlockingTarget.FullApp
+        get() = BlockingTarget.FullApp(packageName)
 }
+

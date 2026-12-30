@@ -37,6 +37,8 @@ class FacebookStoriesTest {
     private val scanner = ContentScanner(service, { false }, { false }, { includeStories }, { currentActivity })
     private val facebook = ResolvedBlockableApp(BlockableApp.FACEBOOK, "com.facebook.katana")
     private val storyActivity = "com.facebook.stories.viewer.activity.StoryViewerActivity"
+    private val selectedContentApps = setOf(BlockableApp.FACEBOOK)
+    private val selectedFullAppPackages = emptySet<String>()
 
     @Test
     fun `Stories opt in can be enabled and disabled during the same viewing session`() {
@@ -103,12 +105,25 @@ class FacebookStoriesTest {
         showWindow(windowTitle = "Facebook")
         currentActivity = ComponentName(facebook.packageId, storyActivity)
 
-        val disabled = scanner.scan(eventPackage = null, windowsChanged = true, trackedApp = null, foregroundApp = null)
+        val disabled = scanner.scan(
+            eventPackage = null,
+            windowsChanged = true,
+            selectedContentApps = selectedContentApps,
+            selectedFullAppPackages = selectedFullAppPackages,
+            trackedApp = null,
+            foregroundApp = null,
+        )
         assertEquals(facebook, disabled.foregroundApp)
         assertNull(disabled.content)
 
         includeStories = true
-        val enabled = scanner.scan(eventPackage = null, windowsChanged = true, trackedApp = null, foregroundApp = null)
+        val enabled = scanner.scan(
+            eventPackage = null,
+            windowsChanged = true,
+            selectedContentApps = selectedContentApps,
+            selectedFullAppPackages = selectedFullAppPackages,
+            trackedApp = null, foregroundApp = null,
+        )
         assertEquals(facebook, enabled.foregroundApp)
         assertNotNull(enabled.content)
     }
@@ -119,9 +134,22 @@ class FacebookStoriesTest {
         currentActivity = ComponentName(facebook.packageId, storyActivity)
         includeStories = true
 
-        val packageScan = scanner.scan(facebook.packageId, windowsChanged = false, trackedApp = null, foregroundApp = null)
-        val windowScan = scanner.scan(eventPackage = null, windowsChanged = true, trackedApp = null, foregroundApp = null)
+        val packageScan = scanner.scan(
+            facebook.packageId,
+            windowsChanged = false,
+            selectedContentApps = selectedContentApps,
+            selectedFullAppPackages = selectedFullAppPackages,
+            trackedApp = null, foregroundApp = null,
+        )
+        val windowScan = scanner.scan(
+            eventPackage = null,
+            windowsChanged = true,
+            selectedContentApps = selectedContentApps,
+            selectedFullAppPackages = selectedFullAppPackages,
+            trackedApp = null, foregroundApp = null,
+        )
         assertNotNull(packageScan.content)
+        assertNotNull(windowScan.content)
         assertEquals(packageScan.content, windowScan.content)
     }
 

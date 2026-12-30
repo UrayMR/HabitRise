@@ -265,17 +265,52 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         }
 
         val fullSession = activeFullAppSession ?: return@Runnable
-        val elapsed = System.currentTimeMillis() - fullSession.startedAtMillis
+
         if (isFullAppBlockingSuppressed) {
-            mainHandler.postDelayed(videoCheckRunnable, 1000)
+            if (!fullSession.isActive) {
+                resumeFullAppSession(fullSession)
+            } else {
+                mainHandler.postDelayed(videoCheckRunnable, 1000L)
+            }
             return@Runnable
         }
 
+        val now = System.currentTimeMillis()
+        val activePeriodStart = fullSession.activePeriodStartedAtMillis
+        val elapsed = activePeriodStart?.let {
+            (now - it).coerceAtLeast(0L)
+        } ?: 0L
+
         serviceScope.launch {
+            if (fullAppSession !== fullSession) return@launch
+
             when (val action = blockingManager.onPeriodicCheck(elapsed)) {
-                is BlockingResult.BlockNow -> enforceFullAppBlocking(fullSession)
-                is BlockingResult.CheckLater -> mainHandler.postDelayed(videoCheckRunnable, action.delayMillis)
-                is BlockingResult.Continue -> mainHandler.postDelayed(videoCheckRunnable, 10000)
+                is BlockingResult.BlockNow -> {
+                    enforceFullAppBlocking(fullSession)
+
+                    if (fullSession.isActive) {
+                        mainHandler.postDelayed(videoCheckRunnable, 1000L)
+                    }
+                }
+
+                is BlockingResult.CheckLater -> {
+                    if (!fullSession.isActive) {
+                        resumeFullAppSession(fullSession)
+                    } else {
+                        mainHandler.postDelayed(
+                            videoCheckRunnable,
+                            action.delayMillis.coerceAtLeast(1000L),
+                        )
+                    }
+                }
+
+                is BlockingResult.Continue -> {
+                    if (!fullSession.isActive) {
+                        resumeFullAppSession(fullSession)
+                    } else {
+                        mainHandler.postDelayed(videoCheckRunnable, 10000L)
+                    }
+                }
             }
         }
     }
@@ -555,17 +590,24 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun showTimerOverlayForFullApp(session: FullAppSession, config: BlockingConfig, dailyUsageMillis: Long) {
+    private fun showTimerOverlayForFullApp(
+        session: FullAppSession,
+        config: BlockingConfig,
+        dailyUsageMillis: Long,
+    ) {
         if (!currentTimerOverlayEnabled || fullAppSession !== session) return
+
+        val activePeriodStart = session.activePeriodStartedAtMillis ?: return
+
         if (config.activeOption == BlockOption.IntervalTimer) {
             timerOverlayManager.showInterval(
-                sessionStartAt = session.startedAtMillis,
+                sessionStartAt = activePeriodStart,
                 intervalUsage = config.intervalUsage,
                 intervalLengthMillis = config.settings.intervalLengthMillis,
             )
         } else {
             timerOverlayManager.showDaily(
-                sessionStartAt = session.startedAtMillis,
+                sessionStartAt = activePeriodStart,
                 dailyUsageMillis = dailyUsageMillis,
             )
         }
@@ -573,27 +615,51 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
 
     private fun onFullAppExited() {
         fullAppBlockingOverlayManager.hide()
+
         val session = fullAppSession ?: return
         fullAppSession = null
+
         lastFullAppBlockPackage = null
         lastFullAppBlockTimestamp = 0L
+
         stopPeriodicCheck()
-        val finished = session.finish(System.currentTimeMillis()) ?: return
-        timerOverlayManager.hide(finished.startedAtMillis, finished.endedAtMillis)
+
+        val finished = session.finish(System.currentTimeMillis())
+
+        if (finished != null) {
+            timerOverlayManager.hide(
+                finished.startedAtMillis,
+                finished.endedAtMillis,
+            )
+        } else {
+            timerOverlayManager.dismissImmediately()
+        }
+
         sessionTracker.onAppClose()
         refreshServiceConfig()
 
-        serviceScope.launch {
-            saveFullAppViewing(finished)
+        if (finished != null) {
+            serviceScope.launch {
+                saveFullAppViewing(finished)
+            }
         }
     }
 
     private suspend fun saveFullAppViewing(finished: FinishedFullAppViewing) {
-        if (finished.durationMillis >= MIN_TRACKED_DURATION_MILLIS) {
-            sessionTracker.addToDailyUsage(finished.durationMillis, finished.target)
-            blockingManager.onExitBlockedContent(finished.startedAtMillis, finished.endedAtMillis)
+        if (finished.durationMillis > 0L) {
+            sessionTracker.addToDailyUsage(
+                finished.durationMillis,
+                finished.target,
+            )
+            blockingManager.onExitBlockedContent(
+                finished.startedAtMillis,
+                finished.endedAtMillis,
+            )
         } else {
-            blockingManager.onExitBlockedContent(finished.startedAtMillis, finished.startedAtMillis)
+            blockingManager.onExitBlockedContent(
+                finished.startedAtMillis,
+                finished.startedAtMillis,
+            )
         }
     }
 
@@ -601,7 +667,9 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         if (fullAppSession !== session || isFullAppBlockingSuppressed) return
 
         val now = System.currentTimeMillis()
-        if (lastFullAppBlockPackage == session.packageName && now - lastFullAppBlockTimestamp < 1200L) {
+        if (lastFullAppBlockPackage == session.packageName &&
+            now - lastFullAppBlockTimestamp < 1200L
+        ) {
             return
         }
 
@@ -613,7 +681,100 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
         if (!overlayShown) {
             Timber.w("Full-app overlay failed, returning to Home as fallback")
             performGlobalAction(GLOBAL_ACTION_HOME)
+            return
         }
+
+        val finishedPeriod = session.pause(System.currentTimeMillis())
+
+        if (finishedPeriod != null) {
+            timerOverlayManager.dismissImmediately()
+        }
+
+        serviceScope.launch {
+            if (finishedPeriod != null) {
+                saveFullAppViewing(finishedPeriod)
+            }
+
+            if (fullAppSession === session && !session.isActive) {
+                scheduleFullAppBlockedRecheck(session)
+            }
+        }
+    }
+
+    private fun resumeFullAppSession(session: FullAppSession) {
+        if (fullAppSession !== session) return
+
+        fullAppBlockingOverlayManager.hide()
+
+        if (!session.resume(System.currentTimeMillis())) return
+
+        lastFullAppBlockPackage = null
+        lastFullAppBlockTimestamp = 0L
+
+        startPeriodicCheck()
+
+        serviceScope.launch {
+            val dailyUsageMillis = sessionTracker.getDailyUsage()
+            val config = if (currentTimerOverlayEnabled) {
+                loadTimerConfig()
+            } else {
+                null
+            }
+
+            if (fullAppSession !== session || !session.isActive) return@launch
+
+            if (currentTimerOverlayEnabled && config != null) {
+                showTimerOverlayForFullApp(
+                    session,
+                    config,
+                    dailyUsageMillis,
+                )
+            }
+        }
+    }
+
+    private suspend fun scheduleFullAppBlockedRecheck(session: FullAppSession) {
+        if (fullAppSession !== session || session.isActive) return
+
+        val config = loadTimerConfig()
+        if (fullAppSession !== session || session.isActive) return
+
+        val now = System.currentTimeMillis()
+
+        val delayMillis = when (config?.activeOption) {
+            BlockOption.IntervalTimer -> {
+                val intervalLength = config.settings.intervalLengthMillis
+
+                if (intervalLength > 0L) {
+                    config.intervalUsage
+                        .remainingMillisAt(now, intervalLength)
+                        .takeIf { it > 0L } ?: 1000L
+                } else {
+                    10000L
+                }
+            }
+
+            BlockOption.DailyLimit -> {
+                val zoneId = java.time.ZoneId.systemDefault()
+
+                val nextMidnight = java.time.Instant.ofEpochMilli(now)
+                    .atZone(zoneId)
+                    .toLocalDate()
+                    .plusDays(1)
+                    .atStartOfDay(zoneId)
+                    .toInstant()
+                    .toEpochMilli()
+
+                (nextMidnight - now).coerceAtLeast(1000L)
+            }
+
+            null -> 10000L
+
+            else -> return
+        }
+
+        mainHandler.removeCallbacks(videoCheckRunnable)
+        mainHandler.postDelayed(videoCheckRunnable, delayMillis)
     }
 
     /** Called when the accessibility service is interrupted by the system. */
@@ -877,21 +1038,33 @@ class ScrollessBlockAccessibilityService : AccessibilityService() {
     /** Checks if the user's latest settings or allowances should block or unblock the current screen. */
     private fun reconsiderVisibleContent() {
         val fullSession = fullAppSession
+
         if (fullSession != null) {
             serviceScope.launch {
-                val shouldBlock = blockingManager.onPeriodicCheck(
-                    System.currentTimeMillis() - fullSession.startedAtMillis,
-                ) == BlockingResult.BlockNow
+                val now = System.currentTimeMillis()
+                val activePeriodStart = fullSession.activePeriodStartedAtMillis
+
+                val elapsed = activePeriodStart?.let {
+                    (now - it).coerceAtLeast(0L)
+                } ?: 0L
+
+                val shouldBlock = blockingManager.onPeriodicCheck(elapsed) ==
+                    BlockingResult.BlockNow
 
                 if (fullAppSession !== fullSession) return@launch
 
                 if (isFullAppBlockingSuppressed || !shouldBlock) {
-                    fullAppBlockingOverlayManager.hide()
+                    if (!fullSession.isActive) {
+                        resumeFullAppSession(fullSession)
+                    } else {
+                        fullAppBlockingOverlayManager.hide()
+                    }
                     return@launch
                 }
 
                 enforceFullAppBlocking(fullSession)
             }
+
             return
         }
 
